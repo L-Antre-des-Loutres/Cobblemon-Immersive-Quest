@@ -38,6 +38,8 @@ object QuestCommands {
             problems.forEach { add(Component.literal(it.toString()).withStyle(ChatFormatting.RED)) }
         }
 
+        library.severalStoriesWarning()?.let { add(it.withStyle(ChatFormatting.YELLOW)) }
+
         if (isEmpty()) add(Component.literal("No chapters or quests loaded."))
     }
 }

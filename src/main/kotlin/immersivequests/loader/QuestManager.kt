@@ -25,6 +25,7 @@ object QuestManager {
         library = QuestLibrary(loaded.chapters, loaded.quests, unreadable + loaded.problems)
 
         library.problems.forEach { ImmersiveQuests.LOGGER.error(it.toString()) }
+        library.severalStoriesWarning()?.let { ImmersiveQuests.LOGGER.warn(it.string) }
         ImmersiveQuests.LOGGER.info("Loaded {} chapters and {} quests", library.chapters.size, library.quests.size)
     }
 

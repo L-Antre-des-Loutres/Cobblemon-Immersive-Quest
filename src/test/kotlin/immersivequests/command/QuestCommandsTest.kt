@@ -9,8 +9,10 @@ import net.minecraft.SharedConstants
 import net.minecraft.commands.CommandSource
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.contents.TranslatableContents
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.Bootstrap
+import net.minecraft.util.GsonHelper
 import net.minecraft.world.phys.Vec2
 import net.minecraft.world.phys.Vec3
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -52,6 +54,37 @@ class QuestCommandsTest {
     }
 
     @Test
+    fun `warns when several packs add chapters`() {
+        val library = QuestLibrary(
+            chapters = listOf(chapter("chapter_1", "First"), chapter("chapter_1", "Other", pack = "other_pack")),
+            quests = emptyList(),
+            problems = emptyList(),
+        )
+
+        val warning = QuestCommands.describe(library).last().contents as TranslatableContents
+        assertEquals(WARNING_KEY, warning.key)
+        assertEquals(listOf("my_pack, other_pack"), warning.args.toList())
+    }
+
+    @Test
+    fun `warning text is in the lang file`() {
+        val file = javaClass.getResourceAsStream("/assets/cobblemon_immersive_quests/lang/en_us.json")!!
+        val texts = file.reader().use { GsonHelper.parse(it) }
+
+        assertTrue(texts.get(WARNING_KEY).asString.contains("%s"))
+    }
+
+    @Test
+    fun `does not warn when another pack only adds quests`() {
+        val lines = lines(
+            chapters = listOf(chapter("chapter_1", "First"), chapter("chapter_2", "Second")),
+            quests = listOf(quest("extra", "Extra", "chapter_1", pack = "other_pack")),
+        )
+
+        assertFalse(WARNING_KEY in lines)
+    }
+
+    @Test
     fun `only operators can use it`() {
         assertTrue(canList(permission = 2))
         assertFalse(canList(permission = 0))
@@ -75,14 +108,17 @@ class QuestCommandsTest {
         CommandSource.NULL, Vec3.ZERO, Vec2.ZERO, null, permission, "Test", Component.literal("Test"), null, null,
     )
 
-    private fun chapter(name: String, title: String) = Chapter(id(name), Component.literal(title), 0)
+    private fun chapter(name: String, title: String, pack: String = "my_pack") =
+        Chapter(id(name, pack), Component.literal(title), 0)
 
-    private fun quest(name: String, title: String, chapter: String) =
-        Quest(id(name), Component.literal(title), Component.literal("Text"), id(chapter), 0)
+    private fun quest(name: String, title: String, chapter: String, pack: String = "my_pack") =
+        Quest(id(name, pack), Component.literal(title), Component.literal("Text"), id(chapter), 0)
 
-    private fun id(path: String) = ResourceLocation.fromNamespaceAndPath("my_pack", path)
+    private fun id(path: String, pack: String = "my_pack") = ResourceLocation.fromNamespaceAndPath(pack, path)
 
     companion object {
+        private const val WARNING_KEY = "cobblemon_immersive_quests.warning.several_stories"
+
         @JvmStatic
         @BeforeAll
         fun startMinecraft() {
