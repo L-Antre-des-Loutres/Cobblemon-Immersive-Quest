@@ -5,6 +5,7 @@ build/
 
 # Minecraft test runs
 run/
+logs/
 
 # Editors
 .idea/

@@ -1,0 +1,136 @@
+package immersivequests.loader
+
+import immersivequests.model.QuestLibrary
+import net.minecraft.SharedConstants
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.server.Bootstrap
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Test
+
+class ReadQuestsTest {
+    @Test
+    fun `reads quest`() {
+        val library = read(
+            "my_pack:first_quest" to """
+                {
+                  "title": "Quest title",
+                  "text": "Story text shown to the player.",
+                  "chapter": "my_pack:chapter_1",
+                  "order": 1
+                }
+            """,
+        )
+
+        val quest = library.quests.single()
+        assertEquals(id("my_pack:first_quest"), quest.id)
+        assertEquals("Quest title", quest.title.string)
+        assertEquals("Story text shown to the player.", quest.text.string)
+        assertEquals(id("my_pack:chapter_1"), quest.chapter)
+        assertEquals(1, quest.order)
+        assertTrue(library.problems.isEmpty())
+    }
+
+    @Test
+    fun `sorts quests within chapter`() {
+        val library = read(
+            "my_pack:b" to quest(),
+            "my_pack:a" to quest(),
+            "my_pack:z" to quest(order = -1),
+            "my_pack:elsewhere" to quest(chapter = "my_pack:chapter_2"),
+        )
+
+        val expected = listOf(id("my_pack:z"), id("my_pack:a"), id("my_pack:b"))
+        assertEquals(expected, library.questsIn(id("my_pack:chapter_1")).map { it.id })
+    }
+
+    @Test
+    fun `packs share a chapter`() {
+        val library = read("my_pack:first_quest" to quest(), "other_pack:extra" to quest(order = 1))
+
+        val expected = listOf(id("my_pack:first_quest"), id("other_pack:extra"))
+        assertEquals(expected, library.questsIn(id("my_pack:chapter_1")).map { it.id })
+    }
+
+    @Test
+    fun `reports missing fields`() {
+        assertProblem("\"title\" is missing", """{"text": "T", "chapter": "my_pack:chapter_1"}""")
+        assertProblem("\"text\" is missing", """{"title": "Q", "chapter": "my_pack:chapter_1"}""")
+        assertProblem("\"chapter\" is missing", """{"title": "Q", "text": "T"}""")
+    }
+
+    @Test
+    fun `reports bad text`() {
+        assertProblem("\"text\" is not valid text", """{"title": "Q", "text": 5, "chapter": "my_pack:chapter_1"}""")
+    }
+
+    @Test
+    fun `reports invalid chapter id`() {
+        assertProblem("\"chapter\" is not a valid ID", quest(chapter = "My Chapter"))
+        assertProblem("\"chapter\" is not a valid ID", """{"title": "Q", "text": "T", "chapter": 5}""")
+    }
+
+    @Test
+    fun `reports unknown chapter`() {
+        assertProblem("chapter \"my_pack:chapter_9\" does not exist", quest(chapter = "my_pack:chapter_9"))
+    }
+
+    @Test
+    fun `forgotten pack name is visible`() {
+        assertProblem("chapter \"minecraft:chapter_1\" does not exist", quest(chapter = "chapter_1"))
+    }
+
+    @Test
+    fun `skips quest in broken chapter`() {
+        val library = QuestLoader.load(
+            mapOf(id("my_pack:chapter_1") to "{}"),
+            mapOf(id("my_pack:first_quest") to quest()),
+        )
+
+        assertTrue(library.quests.isEmpty())
+        assertEquals(
+            listOf(
+                "my_pack:chapter_1: \"title\" is missing",
+                "my_pack:first_quest: chapter \"my_pack:chapter_1\" could not be loaded",
+            ),
+            library.problems.map { it.toString() },
+        )
+    }
+
+    @Test
+    fun `broken quest does not stop others`() {
+        val library = read("my_pack:bad" to "{", "my_pack:good" to quest())
+
+        assertEquals(listOf(id("my_pack:good")), library.quests.map { it.id })
+        assertEquals(id("my_pack:bad"), library.problems.single().file)
+    }
+
+    private fun assertProblem(message: String, text: String) {
+        val library = read("my_pack:bad" to text)
+
+        assertTrue(library.quests.isEmpty())
+        assertEquals("my_pack:bad: $message", library.problems.single().toString())
+    }
+
+    private fun quest(chapter: String = "my_pack:chapter_1", order: Int = 0) =
+        """{"title": "Q", "text": "T", "chapter": "$chapter", "order": $order}"""
+
+    private fun read(vararg quests: Pair<String, String>): QuestLibrary {
+        val chapters = listOf("my_pack:chapter_1", "my_pack:chapter_2")
+            .associate { id(it) to """{"title": "Chapter title"}""" }
+
+        return QuestLoader.load(chapters, quests.associate { (name, text) -> id(name) to text })
+    }
+
+    private fun id(id: String) = ResourceLocation.parse(id)
+
+    companion object {
+        @JvmStatic
+        @BeforeAll
+        fun startMinecraft() {
+            SharedConstants.tryDetectVersion()
+            Bootstrap.bootStrap()
+        }
+    }
+}
