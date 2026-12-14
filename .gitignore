@@ -1,0 +1,19 @@
+# Gradle & Kotlin
+.gradle/
+.kotlin/
+build/
+
+# Minecraft test runs
+run/
+
+# Editors
+.idea/
+*.iml
+.vscode/
+
+# Java crash logs
+hs_err_pid*.log
+
+# Windows
+Thumbs.db
+desktop.ini
