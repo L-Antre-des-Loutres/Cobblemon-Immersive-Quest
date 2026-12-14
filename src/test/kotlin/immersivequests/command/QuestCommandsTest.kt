@@ -1,18 +1,16 @@
 package immersivequests.command
 
 import com.mojang.brigadier.CommandDispatcher
+import immersivequests.ImmersiveQuests
+import immersivequests.TestMinecraft
 import immersivequests.model.Chapter
 import immersivequests.model.LoadProblem
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
-import net.minecraft.SharedConstants
 import net.minecraft.commands.CommandSource
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.network.chat.Component
-import net.minecraft.network.chat.contents.TranslatableContents
 import net.minecraft.resources.ResourceLocation
-import net.minecraft.server.Bootstrap
-import net.minecraft.util.GsonHelper
 import net.minecraft.world.phys.Vec2
 import net.minecraft.world.phys.Vec3
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -44,7 +42,7 @@ class QuestCommandsTest {
 
     @Test
     fun `shows problems last`() {
-        val problem = LoadProblem(id("bad"), "\"title\" is missing")
+        val problem = LoadProblem(id("bad"), ImmersiveQuests.message("problem.missing_field", "title"))
 
         assertEquals(
             listOf("First (my_pack:chapter_1)", "1 problem:", "my_pack:bad: \"title\" is missing"),
@@ -55,23 +53,13 @@ class QuestCommandsTest {
 
     @Test
     fun `warns when several packs add chapters`() {
-        val library = QuestLibrary(
+        val lines = lines(
             chapters = listOf(chapter("chapter_1", "First"), chapter("chapter_1", "Other", pack = "other_pack")),
-            quests = emptyList(),
-            problems = emptyList(),
         )
 
-        val warning = QuestCommands.describe(library).last().contents as TranslatableContents
-        assertEquals(WARNING_KEY, warning.key)
-        assertEquals(listOf("my_pack, other_pack"), warning.args.toList())
-    }
-
-    @Test
-    fun `warning text is in the lang file`() {
-        val file = javaClass.getResourceAsStream("/assets/cobblemon_immersive_quests/lang/en_us.json")!!
-        val texts = file.reader().use { GsonHelper.parse(it) }
-
-        assertTrue(texts.get(WARNING_KEY).asString.contains("%s"))
+        val warning = "Warning: main story chapters come from several datapacks (my_pack, other_pack). " +
+            "They will work, but won't be shown separately."
+        assertEquals(warning, lines.last())
     }
 
     @Test
@@ -81,7 +69,7 @@ class QuestCommandsTest {
             quests = listOf(quest("extra", "Extra", "chapter_1", pack = "other_pack")),
         )
 
-        assertFalse(WARNING_KEY in lines)
+        assertTrue(lines.none { it.startsWith("Warning") })
     }
 
     @Test
@@ -117,13 +105,8 @@ class QuestCommandsTest {
     private fun id(path: String, pack: String = "my_pack") = ResourceLocation.fromNamespaceAndPath(pack, path)
 
     companion object {
-        private const val WARNING_KEY = "cobblemon_immersive_quests.warning.several_stories"
-
         @JvmStatic
         @BeforeAll
-        fun startMinecraft() {
-            SharedConstants.tryDetectVersion()
-            Bootstrap.bootStrap()
-        }
+        fun startMinecraft() = TestMinecraft.start()
     }
 }

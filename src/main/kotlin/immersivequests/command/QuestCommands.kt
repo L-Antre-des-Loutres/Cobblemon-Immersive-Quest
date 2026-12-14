@@ -1,6 +1,7 @@
 package immersivequests.command
 
 import com.mojang.brigadier.CommandDispatcher
+import immersivequests.ImmersiveQuests
 import immersivequests.loader.QuestManager
 import immersivequests.model.QuestLibrary
 import net.minecraft.ChatFormatting
@@ -33,13 +34,15 @@ object QuestCommands {
 
         val problems = library.problems
         if (problems.isNotEmpty()) {
-            val heading = if (problems.size == 1) "1 problem:" else "${problems.size} problems:"
-            add(Component.literal(heading).withStyle(ChatFormatting.RED))
-            problems.forEach { add(Component.literal(it.toString()).withStyle(ChatFormatting.RED)) }
+            val heading =
+                if (problems.size == 1) ImmersiveQuests.message("list.one_problem")
+                else ImmersiveQuests.message("list.several_problems", problems.size)
+            add(heading.withStyle(ChatFormatting.RED))
+            problems.forEach { add(it.describe().withStyle(ChatFormatting.RED)) }
         }
 
         library.severalStoriesWarning()?.let { add(it.withStyle(ChatFormatting.YELLOW)) }
 
-        if (isEmpty()) add(Component.literal("No chapters or quests loaded."))
+        if (isEmpty()) add(ImmersiveQuests.message("list.empty"))
     }
 }

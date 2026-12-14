@@ -1,9 +1,8 @@
 package immersivequests.loader
 
-import net.minecraft.SharedConstants
+import immersivequests.TestMinecraft
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
-import net.minecraft.server.Bootstrap
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
@@ -89,7 +88,7 @@ class ReadChaptersTest {
 
         assertEquals(listOf(id("valid")), library.chapters.map { it.id })
         assertEquals(setOf(id("trailing_comma"), id("empty"), id("list")), library.problems.map { it.file }.toSet())
-        assertTrue(library.problems.all { it.message.startsWith("not valid JSON: ") }, library.problems.toString())
+        assertTrue(library.problems.all { it.message.string.startsWith("not valid JSON: ") }, library.problems.toString())
     }
 
     private fun assertProblem(message: String, text: String) {
@@ -107,9 +106,6 @@ class ReadChaptersTest {
     companion object {
         @JvmStatic
         @BeforeAll
-        fun startMinecraft() {
-            SharedConstants.tryDetectVersion()
-            Bootstrap.bootStrap()
-        }
+        fun startMinecraft() = TestMinecraft.start()
     }
 }

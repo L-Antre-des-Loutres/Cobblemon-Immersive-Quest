@@ -4,6 +4,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
 import com.google.gson.JsonPrimitive
 import com.mojang.serialization.JsonOps
+import immersivequests.ImmersiveQuests
 import immersivequests.model.Chapter
 import immersivequests.model.LoadProblem
 import immersivequests.model.Quest
@@ -26,8 +27,8 @@ object QuestLoader {
         val quests = readFiles(questFiles, problems) { id, json ->
             val quest = readQuest(id, json)
             if (quest.chapter !in loadedChapters) {
-                val reason = if (quest.chapter in chapterFiles) "could not be loaded" else "does not exist"
-                throw InvalidFileException("chapter \"${quest.chapter}\" $reason")
+                val problem = if (quest.chapter in chapterFiles) "broken_chapter" else "unknown_chapter"
+                throw InvalidFileException(problem, quest.chapter.toString())
             }
             quest
         }.sortedWith(compareBy({ it.order }, { it.id }))
@@ -43,7 +44,7 @@ object QuestLoader {
         try {
             readFile(id, parse(text))
         } catch (e: InvalidFileException) {
-            problems += LoadProblem(id, e.message)
+            problems += LoadProblem(id, e.problem)
             null
         }
     }
@@ -58,26 +59,28 @@ object QuestLoader {
         // Prevent invisible marks at the start of a file
         GsonHelper.parse(text.removePrefix("\uFEFF"))
     } catch (e: JsonParseException) {
-        throw InvalidFileException("not valid JSON: ${e.message}")
+        throw InvalidFileException("invalid_json", e.message.orEmpty())
     }
 
     private fun JsonObject.text(field: String): Component {
-        val value = get(field) ?: throw InvalidFileException("\"$field\" is missing")
+        val value = get(field) ?: throw InvalidFileException("missing_field", field)
         return ComponentSerialization.CODEC.parse(JsonOps.INSTANCE, value).result()
-            .orElseThrow { InvalidFileException("\"$field\" is not valid text") }
+            .orElseThrow { InvalidFileException("invalid_text", field) }
     }
 
     private fun JsonObject.id(field: String): ResourceLocation {
-        val value = get(field) ?: throw InvalidFileException("\"$field\" is missing")
+        val value = get(field) ?: throw InvalidFileException("missing_field", field)
         return (value as? JsonPrimitive)?.takeIf { it.isString }?.let { ResourceLocation.tryParse(it.asString) }
-            ?: throw InvalidFileException("\"$field\" is not a valid ID")
+            ?: throw InvalidFileException("invalid_id", field)
     }
 
     private fun JsonObject.order(): Int {
         val value = get("order") ?: return 0
         return (value as? JsonPrimitive)?.takeIf { it.isNumber }?.asString?.toIntOrNull()
-            ?: throw InvalidFileException("\"order\" must be a whole number")
+            ?: throw InvalidFileException("invalid_number", "order")
     }
 
-    private class InvalidFileException(override val message: String) : Exception(message)
+    private class InvalidFileException(key: String, value: String) : Exception(key) {
+        val problem = ImmersiveQuests.message("problem.$key", value)
+    }
 }

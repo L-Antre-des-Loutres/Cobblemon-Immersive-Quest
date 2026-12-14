@@ -1,9 +1,8 @@
 package immersivequests.loader
 
+import immersivequests.TestMinecraft
 import immersivequests.model.QuestLibrary
-import net.minecraft.SharedConstants
 import net.minecraft.resources.ResourceLocation
-import net.minecraft.server.Bootstrap
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
@@ -128,9 +127,6 @@ class ReadQuestsTest {
     companion object {
         @JvmStatic
         @BeforeAll
-        fun startMinecraft() {
-            SharedConstants.tryDetectVersion()
-            Bootstrap.bootStrap()
-        }
+        fun startMinecraft() = TestMinecraft.start()
     }
 }

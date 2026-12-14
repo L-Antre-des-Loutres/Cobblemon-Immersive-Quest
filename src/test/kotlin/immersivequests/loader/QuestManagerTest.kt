@@ -1,9 +1,8 @@
 package immersivequests.loader
 
-import net.minecraft.SharedConstants
+import immersivequests.TestMinecraft
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
-import net.minecraft.server.Bootstrap
 import net.minecraft.server.packs.PackLocationInfo
 import net.minecraft.server.packs.PackType
 import net.minecraft.server.packs.PathPackResources
@@ -93,9 +92,6 @@ class QuestManagerTest {
     companion object {
         @JvmStatic
         @BeforeAll
-        fun startMinecraft() {
-            SharedConstants.tryDetectVersion()
-            Bootstrap.bootStrap()
-        }
+        fun startMinecraft() = TestMinecraft.start()
     }
 }

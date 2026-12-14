@@ -39,7 +39,7 @@ object QuestManager {
             try {
                 put(id, resource.openAsReader().use { it.readText() })
             } catch (e: IOException) {
-                unreadable += LoadProblem(id, "could not be read: ${e.message}")
+                unreadable += LoadProblem(id, ImmersiveQuests.message("problem.unreadable_file", e.message.orEmpty()))
             }
         }
     }
