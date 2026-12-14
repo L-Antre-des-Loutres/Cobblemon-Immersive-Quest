@@ -3,6 +3,8 @@
   "id": "cobblemon_immersive_quests",
   "version": "${version}",
   "name": "Cobblemon Immersive Quests",
+  "description": "Story-focused quest system using Cobblemon's NPCs.",
+  "authors": ["Cocow"],
   "environment": "*",
   "entrypoints": {
     "main": [
