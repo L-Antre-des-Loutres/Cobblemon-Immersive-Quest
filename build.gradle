@@ -1,3 +1,4 @@
+import net.fabricmc.loom.task.AbstractRunTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
@@ -6,12 +7,25 @@ plugins {
 	id 'org.jetbrains.kotlin.jvm' version "${kotlin_version}"
 }
 
+repositories {
+	maven {
+		name = 'Cobblemon'
+		url = 'https://artefacts.cobblemon.com/releases'
+		content {
+			includeGroup 'com.cobblemon'
+		}
+	}
+}
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	mappings loom.officialMojangMappings()
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 	modImplementation "net.fabricmc:fabric-language-kotlin:${project.fabric_kotlin_version}"
+
+	// Only for tests, not bundled in the mod
+	modLocalRuntime "com.cobblemon:fabric:${project.cobblemon_version}"
 
 	testImplementation platform("org.junit:junit-bom:${project.junit_version}")
 	testImplementation "org.junit.jupiter:junit-jupiter"
@@ -29,6 +43,13 @@ processResources {
 
 test {
 	useJUnitPlatform()
+}
+
+// Cobblemon only runs on Java 21
+tasks.withType(AbstractRunTask).configureEach {
+	javaLauncher = javaToolchains.launcherFor {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
 }
 
 tasks.withType(JavaCompile).configureEach {
