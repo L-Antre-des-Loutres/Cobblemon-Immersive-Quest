@@ -56,7 +56,7 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
 
     private fun addRow(column: Column, index: Int, count: Int, scroll: Int, title: Component, selected: Boolean, select: () -> Unit) {
         val y = index * QuestRow.HEIGHT - scroll
-        val row = QuestRow(left + column.x, top + COLUMN_TOP + y, column.width, title, selected) {
+        val row = QuestRow(left + column.x, top + COLUMN_TOP + y, column.width, column.list, title, selected) {
             select()
             rebuildWidgets()
         }
@@ -142,8 +142,8 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
 
         faded {
             rows.forEach { it.render(graphics, mouseX, mouseY, delta) }
-            graphics.scrollArrows(CHAPTERS, "dark", library.chapters.size, chapterScroll)
-            graphics.scrollArrows(QUESTS, "light", quests.size, questScroll)
+            graphics.scrollArrows(CHAPTERS, library.chapters.size, chapterScroll)
+            graphics.scrollArrows(QUESTS, quests.size, questScroll)
 
             graphics.drawString(font, title, left + CHAPTERS.x + PADDING, top + TITLE_Y, TEXT)
             renderDetails(graphics)
@@ -151,13 +151,13 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
     }
 
     // Takes the place of the first or last row when the list continues there
-    private fun GuiGraphics.scrollArrows(column: Column, shade: String, count: Int, scroll: Int) {
-        if (scroll > 0) scrollArrow(column, "up_$shade", 0)
-        if (continuesBelow(count, scroll)) scrollArrow(column, "down_$shade", LAST_ROW)
+    private fun GuiGraphics.scrollArrows(column: Column, count: Int, scroll: Int) {
+        if (scroll > 0) scrollArrow(column, "up", 0)
+        if (continuesBelow(count, scroll)) scrollArrow(column, "down", LAST_ROW)
     }
 
-    private fun GuiGraphics.scrollArrow(column: Column, name: String, y: Int) {
-        val texture = ImmersiveQuests.id("textures/gui/quest_tablet_menus/row_scroll_$name.png")
+    private fun GuiGraphics.scrollArrow(column: Column, direction: String, y: Int) {
+        val texture = ImmersiveQuests.id("textures/gui/tablet_quest_menu/row_scroll_${direction}_${column.list}.png")
         // Skips the sides of the image, which would cover the rounded corners of the panel
         val width = column.width - 2 * PADDING
         RenderSystem.enableBlend()
@@ -219,7 +219,8 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
 
     override fun isPauseScreen() = false
 
-    private class Column(val x: Int, val width: Int) {
+    /** [list] is the end of the names of its row images. */
+    private class Column(val x: Int, val width: Int, val list: String = "") {
         fun contains(screenX: Double) = screenX >= x && screenX < x + width
     }
 
@@ -230,12 +231,12 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
             "${ImmersiveQuests.MOD_ID}.key.category",
         )
 
-        private val BACKGROUND = ImmersiveQuests.id("textures/gui/quest_tablet_menus/quest_tablet_background.png")
-        private val PANELS = ImmersiveQuests.id("textures/gui/quest_tablet_menus/quest_tablet_quests.png")
-        private val HANDLE_PART = ImmersiveQuests.id("textures/gui/opening_animation/quest_interface_border_handle_part.png")
-        private val RIGHT_PART = ImmersiveQuests.id("textures/gui/opening_animation/quest_interface_border_right_part.png")
-        private val EDGES = ImmersiveQuests.id("textures/gui/opening_animation/quest_interface_borders.png")
-        private val NOTCH = ImmersiveQuests.id("textures/gui/opening_animation/quest_interface_border_header.png")
+        private val BACKGROUND = ImmersiveQuests.id("textures/gui/tablet_quest_menu/quest_background.png")
+        private val PANELS = ImmersiveQuests.id("textures/gui/tablet_quest_menu/quest_menu.png")
+        private val HANDLE_PART = ImmersiveQuests.id("textures/gui/tablet_pieces/tablet_border_handle_part.png")
+        private val RIGHT_PART = ImmersiveQuests.id("textures/gui/tablet_pieces/tablet_border_right_part.png")
+        private val EDGES = ImmersiveQuests.id("textures/gui/tablet_pieces/tablet_borders.png")
+        private val NOTCH = ImmersiveQuests.id("textures/gui/tablet_pieces/tablet_border_header.png")
 
         // Opening animation, measured on the images
         private const val OPENING_MILLIS = 300
@@ -260,8 +261,8 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
         private const val LAST_ROW = (COLUMN_HEIGHT / QuestRow.HEIGHT - 1) * QuestRow.HEIGHT
         private const val PADDING = 5
 
-        private val CHAPTERS = Column(91, 80)
-        private val QUESTS = Column(175, 106)
+        private val CHAPTERS = Column(91, 80, "chapter")
+        private val QUESTS = Column(175, 106, "quest")
         private val DETAILS = Column(285, 168)
         private val TEXT_WIDTH = DETAILS.width - 2 * PADDING
         private const val TEXT_STEP = 18
