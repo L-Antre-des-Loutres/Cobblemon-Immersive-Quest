@@ -12,6 +12,12 @@
         "adapter": "kotlin",
         "value": "immersivequests.fabric.ImmersiveQuestsFabric"
       }
+    ],
+    "client": [
+      {
+        "adapter": "kotlin",
+        "value": "immersivequests.fabric.ImmersiveQuestsFabricClient"
+      }
     ]
   },
   "depends": {

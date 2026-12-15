@@ -1,4 +1,10 @@
 {
+  "cobblemon_immersive_quests.interface.no_quests": "No quests yet.",
+  "cobblemon_immersive_quests.interface.title": "Quests",
+
+  "cobblemon_immersive_quests.key.category": "Cobblemon Immersive Quests",
+  "cobblemon_immersive_quests.key.open_interface": "Open Quest Interface",
+
   "cobblemon_immersive_quests.list.empty": "No chapters or quests loaded.",
   "cobblemon_immersive_quests.list.one_problem": "1 problem:",
   "cobblemon_immersive_quests.list.several_problems": "%s problems:",
