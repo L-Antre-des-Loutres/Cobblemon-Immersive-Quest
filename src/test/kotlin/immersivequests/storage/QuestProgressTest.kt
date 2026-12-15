@@ -1,0 +1,82 @@
+package immersivequests.storage
+
+import immersivequests.TestMinecraft
+import net.minecraft.core.RegistryAccess
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.resources.ResourceLocation
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Test
+import java.util.UUID
+
+class QuestProgressTest {
+    private val progress = QuestProgress()
+    private val player = UUID.randomUUID()
+    private val otherPlayer = UUID.randomUUID()
+
+    @Test
+    fun `new player has completed nothing`() {
+        assertTrue(progress.completedBy(player).isEmpty())
+    }
+
+    @Test
+    fun `completing a quest only counts for that player`() {
+        assertTrue(progress.complete(player, id("first")))
+
+        assertEquals(setOf(id("first")), progress.completedBy(player))
+        assertTrue(progress.completedBy(otherPlayer).isEmpty())
+    }
+
+    @Test
+    fun `a quest is completed only once`() {
+        progress.complete(player, id("first"))
+        progress.isDirty = false
+
+        assertFalse(progress.complete(player, id("first")))
+        assertFalse(progress.isDirty)
+    }
+
+    @Test
+    fun `reset only clears that player`() {
+        progress.complete(player, id("first"))
+        progress.complete(otherPlayer, id("first"))
+
+        assertTrue(progress.reset(player))
+
+        assertTrue(progress.completedBy(player).isEmpty())
+        assertEquals(setOf(id("first")), progress.completedBy(otherPlayer))
+        assertFalse(progress.reset(player))
+    }
+
+    @Test
+    fun `changes are marked for saving`() {
+        progress.complete(player, id("first"))
+        assertTrue(progress.isDirty)
+
+        progress.isDirty = false
+        progress.reset(player)
+        assertTrue(progress.isDirty)
+    }
+
+    @Test
+    fun `progress is the same after saving and loading`() {
+        progress.complete(player, id("second"))
+        progress.complete(player, id("first"))
+        progress.complete(otherPlayer, id("lake/third"))
+
+        val loaded = QuestProgress.load(progress.save(CompoundTag(), RegistryAccess.EMPTY))
+
+        assertEquals(listOf(id("second"), id("first")), loaded.completedBy(player).toList())
+        assertEquals(setOf(id("lake/third")), loaded.completedBy(otherPlayer))
+    }
+
+    private fun id(path: String) = ResourceLocation.fromNamespaceAndPath("my_pack", path)
+
+    companion object {
+        @JvmStatic
+        @BeforeAll
+        fun startMinecraft() = TestMinecraft.start()
+    }
+}

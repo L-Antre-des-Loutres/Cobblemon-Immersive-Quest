@@ -18,5 +18,13 @@
   "cobblemon_immersive_quests.problem.unknown_chapter": "chapter \"%s\" does not exist",
   "cobblemon_immersive_quests.problem.unreadable_file": "could not be read: %s",
 
+  "cobblemon_immersive_quests.progress.already_completed": "%s has already completed \"%s\".",
+  "cobblemon_immersive_quests.progress.completed": "Marked \"%2$s\" as completed for %1$s.",
+  "cobblemon_immersive_quests.progress.empty": "%s has not completed any quests.",
+  "cobblemon_immersive_quests.progress.heading": "Quests completed by %s:",
+  "cobblemon_immersive_quests.progress.not_loaded": "- %s (not loaded)",
+  "cobblemon_immersive_quests.progress.reset": "Cleared the quest progress of %s.",
+  "cobblemon_immersive_quests.progress.unknown_quest": "Quest \"%s\" does not exist.",
+
   "cobblemon_immersive_quests.warning.several_stories": "Warning: main story chapters come from several datapacks (%s). They will work, but won't be shown separately."
 }

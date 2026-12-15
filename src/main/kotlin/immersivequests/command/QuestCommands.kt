@@ -1,22 +1,48 @@
 package immersivequests.command
 
 import com.mojang.brigadier.CommandDispatcher
+import com.mojang.brigadier.context.CommandContext
 import immersivequests.ImmersiveQuests
 import immersivequests.loader.QuestManager
+import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
+import immersivequests.storage.QuestProgress
 import net.minecraft.ChatFormatting
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
+import net.minecraft.commands.SharedSuggestionProvider
+import net.minecraft.commands.arguments.GameProfileArgument
+import net.minecraft.commands.arguments.ResourceLocationArgument
 import net.minecraft.network.chat.Component
+import net.minecraft.resources.ResourceLocation
 
 object QuestCommands {
+    private const val PLAYER = "player"
+    private const val QUEST = "quest"
+
     fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
         dispatcher.register(
             Commands.literal("immersivequests")
                 .requires { it.hasPermission(Commands.LEVEL_GAMEMASTERS) }
                 .then(Commands.literal("list").executes { list(it.source) })
+                .then(
+                    Commands.literal("complete").then(
+                        playerArgument().then(
+                            Commands.argument(QUEST, ResourceLocationArgument.id())
+                                .suggests { _, builder ->
+                                    SharedSuggestionProvider.suggestResource(QuestManager.library.quests.map { it.id }, builder)
+                                }
+                                .executes(::complete)
+                        )
+                    )
+                )
+                .then(Commands.literal("progress").then(playerArgument().executes(::progress)))
+                .then(Commands.literal("reset").then(playerArgument().executes(::reset)))
         )
     }
+
+    // Also finds players who are offline
+    private fun playerArgument() = Commands.argument(PLAYER, GameProfileArgument.gameProfile())
 
     private fun list(source: CommandSourceStack): Int {
         val library = QuestManager.library
@@ -24,12 +50,50 @@ object QuestCommands {
         return library.quests.size
     }
 
+    private fun complete(context: CommandContext<CommandSourceStack>): Int {
+        val source = context.source
+        val id = ResourceLocationArgument.getId(context, QUEST)
+        val quest = QuestManager.library.quests.find { it.id == id }
+        if (quest == null) {
+            source.sendFailure(ImmersiveQuests.message("progress.unknown_quest", id.toString()))
+            return 0
+        }
+
+        val progress = QuestProgress.of(source.server)
+        return GameProfileArgument.getGameProfiles(context, PLAYER).count { player ->
+            val changed = progress.complete(player.id, id)
+            if (changed) source.sendSuccess({ ImmersiveQuests.message("progress.completed", player.name, quest.title) }, true)
+            else source.sendFailure(ImmersiveQuests.message("progress.already_completed", player.name, quest.title))
+            changed
+        }
+    }
+
+    private fun progress(context: CommandContext<CommandSourceStack>): Int {
+        val source = context.source
+        val progress = QuestProgress.of(source.server)
+        return GameProfileArgument.getGameProfiles(context, PLAYER).sumOf { player ->
+            val completed = progress.completedBy(player.id)
+            describeProgress(player.name, completed, QuestManager.library)
+                .forEach { line -> source.sendSuccess({ line }, false) }
+            completed.size
+        }
+    }
+
+    private fun reset(context: CommandContext<CommandSourceStack>): Int {
+        val source = context.source
+        val progress = QuestProgress.of(source.server)
+        return GameProfileArgument.getGameProfiles(context, PLAYER).count { player ->
+            val changed = progress.reset(player.id)
+            if (changed) source.sendSuccess({ ImmersiveQuests.message("progress.reset", player.name) }, true)
+            else source.sendFailure(ImmersiveQuests.message("progress.empty", player.name))
+            changed
+        }
+    }
+
     internal fun describe(library: QuestLibrary): List<Component> = buildList {
         library.chapters.forEach { chapter ->
             add(Component.empty().append(chapter.title).append(" (${chapter.id})"))
-            library.questsIn(chapter.id).forEach { quest ->
-                add(Component.literal("- ").append(quest.title).append(" (${quest.id})"))
-            }
+            library.questsIn(chapter.id).forEach { add(describe(it)) }
         }
 
         val problems = library.problems
@@ -45,4 +109,24 @@ object QuestCommands {
 
         if (isEmpty()) add(ImmersiveQuests.message("list.empty"))
     }
+
+    internal fun describeProgress(
+        player: String,
+        completed: Set<ResourceLocation>,
+        library: QuestLibrary,
+    ): List<Component> = buildList {
+        if (completed.isEmpty()) {
+            add(ImmersiveQuests.message("progress.empty", player))
+            return@buildList
+        }
+
+        add(ImmersiveQuests.message("progress.heading", player))
+        completed.forEach { id ->
+            val quest = library.quests.find { it.id == id }
+            add(quest?.let(::describe) ?: ImmersiveQuests.message("progress.not_loaded", id.toString()))
+        }
+    }
+
+    private fun describe(quest: Quest): Component =
+        Component.literal("- ").append(quest.title).append(" (${quest.id})")
 }

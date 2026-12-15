@@ -73,9 +73,36 @@ class QuestCommandsTest {
     }
 
     @Test
+    fun `shows completed quests`() {
+        val library = QuestLibrary(
+            listOf(chapter("chapter_1", "First")),
+            listOf(quest("first_quest", "Quest title", "chapter_1")),
+            emptyList(),
+        )
+
+        val lines = QuestCommands.describeProgress("Red", setOf(id("first_quest"), id("removed")), library)
+
+        val expected = listOf(
+            "Quests completed by Red:",
+            "- Quest title (my_pack:first_quest)",
+            "- my_pack:removed (not loaded)",
+        )
+        assertEquals(expected, lines.map { it.string })
+    }
+
+    @Test
+    fun `says when a player has completed nothing`() {
+        val lines = QuestCommands.describeProgress("Red", emptySet(), QuestLibrary(emptyList(), emptyList(), emptyList()))
+
+        assertEquals(listOf("Red has not completed any quests."), lines.map { it.string })
+    }
+
+    @Test
     fun `only operators can use it`() {
-        assertTrue(canList(permission = 2))
-        assertFalse(canList(permission = 0))
+        listOf("list", "complete Red my_pack:first_quest", "progress Red", "reset Red").forEach {
+            assertTrue(canRun(it, permission = 2), it)
+            assertFalse(canRun(it, permission = 0), it)
+        }
     }
 
     private fun lines(
@@ -84,11 +111,11 @@ class QuestCommandsTest {
         problems: List<LoadProblem> = emptyList(),
     ) = QuestCommands.describe(QuestLibrary(chapters, quests, problems)).map { it.string }
 
-    private fun canList(permission: Int): Boolean {
+    private fun canRun(command: String, permission: Int): Boolean {
         val dispatcher = CommandDispatcher<CommandSourceStack>()
         QuestCommands.register(dispatcher)
 
-        val parsed = dispatcher.parse("immersivequests list", source(permission))
+        val parsed = dispatcher.parse("immersivequests $command", source(permission))
         return !parsed.reader.canRead() && parsed.context.command != null
     }
 
