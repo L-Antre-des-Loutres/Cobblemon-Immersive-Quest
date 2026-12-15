@@ -26,7 +26,7 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
     private var questScroll = 0
     private var textScroll = 0
 
-    // Drawn by render, so they can be cut off at the edges of their column
+    // Drawn by render, so they can fade in
     private val rows = mutableListOf<QuestRow>()
 
     private var openedAt = 0L
@@ -38,7 +38,7 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
     override fun init() {
         rows.clear()
         library.chapters.forEachIndexed { index, entry ->
-            addRow(CHAPTERS, index, chapterScroll, entry.title, entry == chapter) {
+            addRow(CHAPTERS, index, library.chapters.size, chapterScroll, entry.title, entry == chapter) {
                 chapter = entry
                 quest = library.questsIn(entry.id).firstOrNull()
                 questScroll = 0
@@ -47,32 +47,39 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
         }
 
         quests.forEachIndexed { index, entry ->
-            addRow(QUESTS, index, questScroll, entry.title, entry == quest) {
+            addRow(QUESTS, index, quests.size, questScroll, entry.title, entry == quest) {
                 quest = entry
                 textScroll = 0
             }
         }
     }
 
-    private fun addRow(column: Column, index: Int, scroll: Int, title: Component, selected: Boolean, select: () -> Unit) {
-        val y = top + COLUMN_TOP + index * QuestRow.HEIGHT - scroll
-        rows += addWidget(QuestRow(left + column.x, y, column.width, title, selected) {
+    private fun addRow(column: Column, index: Int, count: Int, scroll: Int, title: Component, selected: Boolean, select: () -> Unit) {
+        val y = index * QuestRow.HEIGHT - scroll
+        val row = QuestRow(left + column.x, top + COLUMN_TOP + y, column.width, title, selected) {
             select()
             rebuildWidgets()
-        })
+        }
+        // Rows scrolled out of their column or behind an arrow are neither drawn nor clickable
+        val first = if (scroll > 0) QuestRow.HEIGHT else 0
+        val last = if (continuesBelow(count, scroll)) LAST_ROW - QuestRow.HEIGHT else LAST_ROW
+        row.visible = y in first..last
+        rows += addWidget(row)
     }
+
+    private fun continuesBelow(count: Int, scroll: Int) = (count - 1) * QuestRow.HEIGHT - scroll > LAST_ROW
 
     override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
         if (!inColumns(mouseY)) return false
         val x = mouseX - left
         // One step per wheel notch, also for touchpads that send small amounts
         val direction = -scrollY.sign.toInt()
-        // The last line can scroll up to the top of its column
+        // The last line can scroll up to the top of its column, below the arrow
         when {
             CHAPTERS.contains(x) ->
-                chapterScroll = (chapterScroll + direction * QuestRow.HEIGHT).coerceIn(0, maxOf(0, library.chapters.size - 1) * QuestRow.HEIGHT)
+                chapterScroll = (chapterScroll + direction * QuestRow.HEIGHT).coerceIn(0, maxOf(0, library.chapters.size - 2) * QuestRow.HEIGHT)
             QUESTS.contains(x) ->
-                questScroll = (questScroll + direction * QuestRow.HEIGHT).coerceIn(0, maxOf(0, quests.size - 1) * QuestRow.HEIGHT)
+                questScroll = (questScroll + direction * QuestRow.HEIGHT).coerceIn(0, maxOf(0, quests.size - 2) * QuestRow.HEIGHT)
             DETAILS.contains(x) ->
                 textScroll = (textScroll + direction * TEXT_STEP).coerceIn(0, maxOf(0, detailsHeight() - font.lineHeight))
             else -> return false
@@ -81,9 +88,8 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
         return true
     }
 
-    // Rows cut off at the top or bottom of a column cannot be clicked there
     override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int) =
-        isOpen() && inColumns(mouseY) && super.mouseClicked(mouseX, mouseY, button)
+        isOpen() && super.mouseClicked(mouseX, mouseY, button)
 
     private fun inColumns(mouseY: Double) = mouseY - top in COLUMN_TOP.toDouble()..(COLUMN_TOP + COLUMN_HEIGHT).toDouble()
 
@@ -135,14 +141,29 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
         if (!isOpen()) return
 
         faded {
-            graphics.enableScissor(left + SCREEN_X, top + COLUMN_TOP, left + SCREEN_X + SCREEN_WIDTH, top + COLUMN_TOP + COLUMN_HEIGHT)
             rows.forEach { it.render(graphics, mouseX, mouseY, delta) }
-            graphics.disableScissor()
+            graphics.scrollArrows(CHAPTERS, "dark", library.chapters.size, chapterScroll)
+            graphics.scrollArrows(QUESTS, "light", quests.size, questScroll)
 
             graphics.drawString(font, title, left + CHAPTERS.x + PADDING, top + TITLE_Y, TEXT)
             chapter?.let { graphics.drawString(font, it.title, left + QUESTS.x + PADDING, top + TITLE_Y, TEXT) }
             renderDetails(graphics)
         }
+    }
+
+    // Takes the place of the first or last row when the list continues there
+    private fun GuiGraphics.scrollArrows(column: Column, shade: String, count: Int, scroll: Int) {
+        if (scroll > 0) scrollArrow(column, "up_$shade", 0)
+        if (continuesBelow(count, scroll)) scrollArrow(column, "down_$shade", LAST_ROW)
+    }
+
+    private fun GuiGraphics.scrollArrow(column: Column, name: String, y: Int) {
+        val texture = ImmersiveQuests.id("textures/gui/quest_tablet_menus/row_scroll_$name.png")
+        // Skips the sides of the image, which would cover the rounded corners of the panel
+        val width = column.width - 2 * PADDING
+        RenderSystem.enableBlend()
+        blit(texture, left + column.x + PADDING, top + COLUMN_TOP + y, PADDING.toFloat(), 0f, width, QuestRow.HEIGHT, column.width, QuestRow.HEIGHT)
+        RenderSystem.disableBlend()
     }
 
     private fun renderDetails(graphics: GuiGraphics) {
@@ -237,6 +258,7 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
         private const val TITLE_Y = 23
         private const val COLUMN_TOP = 37
         private const val COLUMN_HEIGHT = 169
+        private const val LAST_ROW = (COLUMN_HEIGHT / QuestRow.HEIGHT - 1) * QuestRow.HEIGHT
         private const val PADDING = 5
 
         private val CHAPTERS = Column(91, 80)
