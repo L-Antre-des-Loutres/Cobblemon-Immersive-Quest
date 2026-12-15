@@ -15,21 +15,29 @@ import java.util.UUID
 class QuestProgress : SavedData() {
     private val completed = mutableMapOf<UUID, MutableSet<ResourceLocation>>()
 
+    /** Called with the player whose progress changed, to tell their game about it. */
+    var onChange: (UUID) -> Unit = {}
+
     /** In the order they were completed. Can include quests that are no longer in a datapack. */
     fun completedBy(player: UUID): Set<ResourceLocation> = completed[player].orEmpty()
 
     /** Returns false if the player had already completed it. */
     fun complete(player: UUID, quest: ResourceLocation): Boolean {
         val added = completed.getOrPut(player) { mutableSetOf() }.add(quest)
-        if (added) setDirty()
+        if (added) changed(player)
         return added
     }
 
     /** Returns false if the player had no progress. */
     fun reset(player: UUID): Boolean {
         val removed = completed.remove(player) != null
-        if (removed) setDirty()
+        if (removed) changed(player)
         return removed
+    }
+
+    private fun changed(player: UUID) {
+        setDirty()
+        onChange(player)
     }
 
     override fun save(tag: CompoundTag, registries: HolderLookup.Provider): CompoundTag {
@@ -53,12 +61,27 @@ class QuestProgress : SavedData() {
         fun of(server: MinecraftServer): QuestProgress =
             server.overworld().dataStorage.computeIfAbsent(FACTORY, "${ImmersiveQuests.MOD_ID}_progress")
 
+        // Skips damaged entries: if loading failed, Minecraft would start empty and overwrite everyone's progress
         internal fun load(tag: CompoundTag) = QuestProgress().apply {
             val players = tag.getCompound(PLAYERS)
-            players.allKeys.forEach { player ->
-                val ids = players.getCompound(player).getList(COMPLETED, Tag.TAG_STRING.toInt())
-                completed[UUID.fromString(player)] = ids.mapTo(mutableSetOf()) { ResourceLocation.parse(it.asString) }
+            players.allKeys.forEach { key ->
+                val player = parsePlayer(key) ?: return@forEach
+                val ids = players.getCompound(key).getList(COMPLETED, Tag.TAG_STRING.toInt())
+                completed[player] = ids.mapNotNullTo(mutableSetOf()) { parseQuest(it.asString, key) }
             }
+        }
+
+        private fun parsePlayer(id: String): UUID? = try {
+            UUID.fromString(id)
+        } catch (_: IllegalArgumentException) {
+            ImmersiveQuests.LOGGER.error(ImmersiveQuests.message("progress.invalid_player", id).string)
+            null
+        }
+
+        private fun parseQuest(id: String, player: String): ResourceLocation? {
+            val quest = ResourceLocation.tryParse(id)
+            if (quest == null) ImmersiveQuests.LOGGER.error(ImmersiveQuests.message("progress.invalid_quest", id, player).string)
+            return quest
         }
     }
 }

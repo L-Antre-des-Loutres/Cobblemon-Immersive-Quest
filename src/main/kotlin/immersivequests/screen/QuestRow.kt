@@ -2,6 +2,7 @@ package immersivequests.screen
 
 import com.mojang.blaze3d.systems.RenderSystem
 import immersivequests.ImmersiveQuests
+import immersivequests.screen.QuestInterfaceScreen.Companion.drawIcon
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.AbstractButton
@@ -16,6 +17,7 @@ class QuestRow(
     private val list: String,
     title: Component,
     private val selected: Boolean,
+    private val completed: Boolean,
     private val select: () -> Unit,
 ) : AbstractButton(x, y, width, HEIGHT, title) {
     override fun onPress() = select()
@@ -27,7 +29,12 @@ class QuestRow(
         // Long titles scroll sideways; short ones stay on the left
         val font = Minecraft.getInstance().font
         val start = x + MARGIN
-        renderScrollingString(graphics, font, message, start + font.width(message) / 2, start, y, x + width - MARGIN, y + height, TEXT)
+        val iconStart = x + width - MARGIN - QuestInterfaceScreen.ICON_WIDTH
+        val end = if (completed) iconStart - ICON_GAP else x + width - MARGIN
+        val color = if (completed) COMPLETED_TEXT else TEXT
+        renderScrollingString(graphics, font, message, start + font.width(message) / 2, start, y, end, y + height, color)
+
+        if (completed) graphics.drawIcon(QuestInterfaceScreen.CHECKMARK, iconStart, y)
     }
 
     private fun GuiGraphics.highlight(state: String) {
@@ -46,7 +53,10 @@ class QuestRow(
     companion object {
         const val HEIGHT = 14
         private const val MARGIN = 5
+        private const val ICON_GAP = 3
 
         private const val TEXT = 0xFFFFFFFF.toInt()
+        // The green of the checkmark
+        private const val COMPLETED_TEXT = 0xFF55F450.toInt()
     }
 }

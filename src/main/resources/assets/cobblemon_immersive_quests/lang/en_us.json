@@ -22,6 +22,8 @@
   "cobblemon_immersive_quests.progress.completed": "Marked \"%2$s\" as completed for %1$s.",
   "cobblemon_immersive_quests.progress.empty": "%s has not completed any quests.",
   "cobblemon_immersive_quests.progress.heading": "Quests completed by %s:",
+  "cobblemon_immersive_quests.progress.invalid_player": "Quest progress: skipped \"%s\", which is not a valid player ID.",
+  "cobblemon_immersive_quests.progress.invalid_quest": "Quest progress: skipped \"%s\", which is not a valid quest ID (player %s).",
   "cobblemon_immersive_quests.progress.not_loaded": "- %s (not loaded)",
   "cobblemon_immersive_quests.progress.reset": "Cleared the quest progress of %s.",
   "cobblemon_immersive_quests.progress.unknown_quest": "Quest \"%s\" does not exist.",

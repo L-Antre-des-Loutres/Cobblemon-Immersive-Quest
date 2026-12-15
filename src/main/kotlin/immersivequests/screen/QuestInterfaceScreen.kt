@@ -16,7 +16,10 @@ import net.minecraft.sounds.SoundEvent
 import kotlin.math.pow
 import kotlin.math.sign
 
-class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(ImmersiveQuests.message("interface.title")) {
+class QuestInterfaceScreen(
+    private val library: QuestLibrary,
+    private val completed: Set<ResourceLocation>,
+) : Screen(ImmersiveQuests.message("interface.title")) {
     private var chapter = library.chapters.firstOrNull()
     private var quest = chapter?.let { library.questsIn(it.id).firstOrNull() }
     private val quests get() = chapter?.let { library.questsIn(it.id) }.orEmpty()
@@ -47,16 +50,25 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
         }
 
         quests.forEachIndexed { index, entry ->
-            addRow(QUESTS, index, quests.size, questScroll, entry.title, entry == quest) {
+            addRow(QUESTS, index, quests.size, questScroll, entry.title, entry == quest, entry.id in completed) {
                 quest = entry
                 textScroll = 0
             }
         }
     }
 
-    private fun addRow(column: Column, index: Int, count: Int, scroll: Int, title: Component, selected: Boolean, select: () -> Unit) {
+    private fun addRow(
+        column: Column,
+        index: Int,
+        count: Int,
+        scroll: Int,
+        title: Component,
+        selected: Boolean,
+        completed: Boolean = false,
+        select: () -> Unit,
+    ) {
         val y = index * QuestRow.HEIGHT - scroll
-        val row = QuestRow(left + column.x, top + COLUMN_TOP + y, column.width, column.list, title, selected) {
+        val row = QuestRow(left + column.x, top + COLUMN_TOP + y, column.width, column.list, title, selected, completed) {
             select()
             rebuildWidgets()
         }
@@ -174,10 +186,12 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
             return
         }
 
-        graphics.enableScissor(x, y, x + TEXT_WIDTH, top + COLUMN_TOP + COLUMN_HEIGHT - PADDING)
+        // Starts at the top of the icon, which is higher than the title
+        graphics.enableScissor(x, y - ICON_RISE, x + TEXT_WIDTH, top + COLUMN_TOP + COLUMN_HEIGHT - PADDING)
         val title = shown.title.copy().withStyle { it.withBold(true) }
-        val titleHeight = font.wordWrapHeight(title, TEXT_WIDTH)
-        graphics.drawWordWrap(font, title, x, y - textScroll, TEXT_WIDTH, TEXT)
+        val titleHeight = font.wordWrapHeight(title, TITLE_WIDTH)
+        graphics.drawWordWrap(font, title, x, y - textScroll, TITLE_WIDTH, TEXT)
+        graphics.drawIcon(if (shown.id in completed) CHECKMARK else PENDING, x + TEXT_WIDTH - ICON_WIDTH, y - textScroll - ICON_RISE)
         graphics.drawWordWrap(font, shown.text, x, y - textScroll + titleHeight + PADDING, TEXT_WIDTH, TEXT)
         graphics.disableScissor()
     }
@@ -185,7 +199,7 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
     private fun detailsHeight(): Int {
         val shown = quest ?: return 0
         val title = shown.title.copy().withStyle { it.withBold(true) }
-        return font.wordWrapHeight(title, TEXT_WIDTH) + PADDING + font.wordWrapHeight(shown.text, TEXT_WIDTH)
+        return font.wordWrapHeight(title, TITLE_WIDTH) + PADDING + font.wordWrapHeight(shown.text, TEXT_WIDTH)
     }
 
     /** Draws the columns [fromX, fromX + fromWidth) of a full-size image, stretched to [toX, toX + toWidth). */
@@ -231,6 +245,8 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
             "${ImmersiveQuests.MOD_ID}.key.category",
         )
 
+        internal val CHECKMARK = ImmersiveQuests.id("textures/gui/icon_checkmark.png")
+        private val PENDING = ImmersiveQuests.id("textures/gui/icon_pending.png")
         private val BACKGROUND = ImmersiveQuests.id("textures/gui/tablet_quest_menu/quest_background.png")
         private val PANELS = ImmersiveQuests.id("textures/gui/tablet_quest_menu/quest_menu.png")
         private val HANDLE_PART = ImmersiveQuests.id("textures/gui/tablet_pieces/tablet_border_handle_part.png")
@@ -267,8 +283,21 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
         private val TEXT_WIDTH = DETAILS.width - 2 * PADDING
         private const val TEXT_STEP = 18
 
+        // The icon at the right of the title, raised so both are centred on the same line
+        internal const val ICON_WIDTH = 10
+        private const val ICON_HEIGHT = 14
+        private const val ICON_RISE = 3
+        private val TITLE_WIDTH = TEXT_WIDTH - ICON_WIDTH - PADDING
+
         private const val TEXT = 0xFFFFFFFF.toInt()
         private const val FADED_TEXT = 0xFFB5D3DC.toInt()
+
+        internal fun GuiGraphics.drawIcon(icon: ResourceLocation, x: Int, y: Int) {
+            // Needed for the fade-in
+            RenderSystem.enableBlend()
+            blit(icon, x, y, 0f, 0f, ICON_WIDTH, ICON_HEIGHT, ICON_WIDTH, ICON_HEIGHT)
+            RenderSystem.disableBlend()
+        }
 
         internal fun pokedexSound(name: String): SimpleSoundInstance {
             val id = ResourceLocation.fromNamespaceAndPath("cobblemon", "item.pokedex.$name")

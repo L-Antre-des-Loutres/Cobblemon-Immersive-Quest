@@ -3,6 +3,8 @@ package immersivequests.storage
 import immersivequests.TestMinecraft
 import net.minecraft.core.RegistryAccess
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.StringTag
+import net.minecraft.nbt.Tag
 import net.minecraft.resources.ResourceLocation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -61,6 +63,20 @@ class QuestProgressTest {
     }
 
     @Test
+    fun `announces changes only`() {
+        val changed = mutableListOf<UUID>()
+        progress.onChange = { changed += it }
+
+        progress.complete(player, id("first"))
+        progress.complete(player, id("first"))
+        assertEquals(listOf(player), changed)
+
+        progress.reset(player)
+        progress.reset(player)
+        assertEquals(listOf(player, player), changed)
+    }
+
+    @Test
     fun `progress is the same after saving and loading`() {
         progress.complete(player, id("second"))
         progress.complete(player, id("first"))
@@ -70,6 +86,21 @@ class QuestProgressTest {
 
         assertEquals(listOf(id("second"), id("first")), loaded.completedBy(player).toList())
         assertEquals(setOf(id("lake/third")), loaded.completedBy(otherPlayer))
+    }
+
+    @Test
+    fun `damaged entries do not erase the rest`() {
+        progress.complete(player, id("first"))
+        progress.complete(otherPlayer, id("second"))
+        val saved = progress.save(CompoundTag(), RegistryAccess.EMPTY)
+        val players = saved.getCompound("players")
+        players.getCompound(player.toString()).getList("completed", Tag.TAG_STRING.toInt()).add(0, StringTag.valueOf("Not an ID"))
+        players.put("not a player", CompoundTag())
+
+        val loaded = QuestProgress.load(saved)
+
+        assertEquals(setOf(id("first")), loaded.completedBy(player))
+        assertEquals(setOf(id("second")), loaded.completedBy(otherPlayer))
     }
 
     private fun id(path: String) = ResourceLocation.fromNamespaceAndPath("my_pack", path)
