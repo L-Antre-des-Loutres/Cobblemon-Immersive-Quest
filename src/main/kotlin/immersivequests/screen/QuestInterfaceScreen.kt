@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.blaze3d.systems.RenderSystem
 import immersivequests.ImmersiveQuests
 import immersivequests.model.QuestLibrary
+import net.minecraft.Util
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -12,6 +13,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.sounds.SoundEvent
+import kotlin.math.pow
 import kotlin.math.sign
 
 class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(ImmersiveQuests.message("interface.title")) {
@@ -26,6 +28,8 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
 
     // Drawn by render, so they can be cut off at the edges of their column
     private val rows = mutableListOf<QuestRow>()
+
+    private var openedAt = 0L
 
     // Centred on the screen inside the border, so a wide border can be cut off at the sides
     private val left get() = (width - SCREEN_WIDTH) / 2 - SCREEN_X
@@ -79,29 +83,74 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
 
     // Rows cut off at the top or bottom of a column cannot be clicked there
     override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int) =
-        inColumns(mouseY) && super.mouseClicked(mouseX, mouseY, button)
+        isOpen() && inColumns(mouseY) && super.mouseClicked(mouseX, mouseY, button)
 
     private fun inColumns(mouseY: Double) = mouseY - top in COLUMN_TOP.toDouble()..(COLUMN_TOP + COLUMN_HEIGHT).toDouble()
 
+    // From 0 (closed) to 1 (open), slowing down at the end
+    private fun openness(): Float {
+        val time = ((Util.getMillis() - openedAt) / OPENING_MILLIS.toFloat()).coerceIn(0f, 1f)
+        return 1 - (1 - time).pow(3)
+    }
+
+    private fun isOpen() = openness() >= 1f
+
+    // From 0 to 1 once the border is open: the screen and its information fade in
+    private fun fadeIn() = ((Util.getMillis() - openedAt - OPENING_MILLIS) / FADE_MILLIS.toFloat()).coerceIn(0f, 1f)
+
+    private inline fun faded(draw: () -> Unit) {
+        RenderSystem.setShaderColor(1f, 1f, 1f, fadeIn())
+        draw()
+        RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
+    }
+
+    // The two halves slide apart from the middle while the edge and notch stretch between them
+    private fun GuiGraphics.renderOpening() {
+        val open = openness()
+        val offset = ((1 - open) * CLOSED_OFFSET).toInt()
+        val gapStart = GAP_START + offset
+        val gapWidth = GAP_END - GAP_START - 2 * offset
+        image(EDGES, EDGE_X, 2, gapStart, gapWidth)
+
+        val notchWidth = NOTCH_CLOSED + ((NOTCH_OPEN - NOTCH_CLOSED) * open).toInt()
+        val notchStart = NOTCH_MIDDLE - notchWidth / 2
+        image(NOTCH, NOTCH_START, NOTCH_END_WIDTH, notchStart, NOTCH_END_WIDTH)
+        image(NOTCH, EDGE_X, 2, notchStart + NOTCH_END_WIDTH, notchWidth - 2 * NOTCH_END_WIDTH)
+        image(NOTCH, EDGE_X + 2, NOTCH_END_WIDTH, notchStart + notchWidth - NOTCH_END_WIDTH, NOTCH_END_WIDTH)
+
+        image(HANDLE_PART, 0, WIDTH, offset, WIDTH)
+        image(RIGHT_PART, 0, WIDTH, -offset, WIDTH)
+    }
+
     override fun renderBackground(graphics: GuiGraphics, mouseX: Int, mouseY: Int, delta: Float) {
-        graphics.image(SCREEN_IMAGE)
-        graphics.box(SCREEN_X, HEADER_Y, SCREEN_WIDTH, HEADER_HEIGHT, HEADER)
-        listOf(CHAPTERS, QUESTS, DETAILS).forEach {
-            graphics.box(it.x, COLUMN_TOP, it.width, COLUMN_HEIGHT, PANEL)
+        if (!isOpen()) return graphics.renderOpening()
+
+        faded {
+            graphics.image(SCREEN_IMAGE)
+            graphics.box(SCREEN_X, HEADER_Y, SCREEN_WIDTH, HEADER_HEIGHT, HEADER)
+            listOf(CHAPTERS, QUESTS, DETAILS).forEach {
+                graphics.box(it.x, COLUMN_TOP, it.width, COLUMN_HEIGHT, PANEL)
+            }
         }
         graphics.image(BORDER)
     }
 
     override fun render(graphics: GuiGraphics, mouseX: Int, mouseY: Int, delta: Float) {
         super.render(graphics, mouseX, mouseY, delta)
+        if (!isOpen()) return
 
-        graphics.enableScissor(left + SCREEN_X, top + COLUMN_TOP, left + SCREEN_X + SCREEN_WIDTH, top + COLUMN_TOP + COLUMN_HEIGHT)
-        rows.forEach { it.render(graphics, mouseX, mouseY, delta) }
-        graphics.disableScissor()
+        faded {
+            graphics.enableScissor(left + SCREEN_X, top + COLUMN_TOP, left + SCREEN_X + SCREEN_WIDTH, top + COLUMN_TOP + COLUMN_HEIGHT)
+            rows.forEach { it.render(graphics, mouseX, mouseY, delta) }
+            graphics.disableScissor()
 
-        graphics.drawString(font, title, left + CHAPTERS.x, top + TITLE_Y, TEXT)
-        chapter?.let { graphics.drawString(font, it.title, left + QUESTS.x, top + TITLE_Y, TEXT) }
+            graphics.drawString(font, title, left + CHAPTERS.x, top + TITLE_Y, TEXT)
+            chapter?.let { graphics.drawString(font, it.title, left + QUESTS.x, top + TITLE_Y, TEXT) }
+            renderDetails(graphics)
+        }
+    }
 
+    private fun renderDetails(graphics: GuiGraphics) {
         val x = left + DETAILS.x + PADDING
         val y = top + COLUMN_TOP + PADDING
         val shown = quest
@@ -124,10 +173,11 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
         return font.wordWrapHeight(title, TEXT_WIDTH) + PADDING + font.wordWrapHeight(shown.text, TEXT_WIDTH)
     }
 
-    private fun GuiGraphics.image(texture: ResourceLocation) {
+    /** Draws the columns [fromX, fromX + fromWidth) of a full-size image, stretched to [toX, toX + toWidth). */
+    private fun GuiGraphics.image(texture: ResourceLocation, fromX: Int = 0, fromWidth: Int = WIDTH, toX: Int = 0, toWidth: Int = WIDTH) {
         // Needed for partly see-through pixels
         RenderSystem.enableBlend()
-        blit(texture, left, top, 0f, 0f, WIDTH, HEIGHT, WIDTH, HEIGHT)
+        blit(texture, left + toX, top, toWidth, HEIGHT, fromX.toFloat(), 0f, fromWidth, HEIGHT, WIDTH, HEIGHT)
         RenderSystem.disableBlend()
     }
 
@@ -143,7 +193,10 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
         return super.keyPressed(key, scanCode, modifiers)
     }
 
-    override fun added() = playSound("open")
+    override fun added() {
+        openedAt = Util.getMillis()
+        playSound("open")
+    }
 
     override fun onClose() {
         playSound("close")
@@ -167,6 +220,23 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
 
         private val BORDER = ImmersiveQuests.id("textures/gui/quest_interface_border.png")
         private val SCREEN_IMAGE = ImmersiveQuests.id("textures/gui/quest_interface_screen.png")
+        private val HANDLE_PART = ImmersiveQuests.id("textures/gui/opening_animation/quest_interface_border_handle_part.png")
+        private val RIGHT_PART = ImmersiveQuests.id("textures/gui/opening_animation/quest_interface_border_right_part.png")
+        private val EDGES = ImmersiveQuests.id("textures/gui/opening_animation/quest_interface_borders.png")
+        private val NOTCH = ImmersiveQuests.id("textures/gui/opening_animation/quest_interface_border_header.png")
+
+        // Opening animation, measured on the images
+        private const val OPENING_MILLIS = 300
+        private const val FADE_MILLIS = 200
+        private const val GAP_START = 94
+        private const val GAP_END = 450
+        private const val CLOSED_OFFSET = 154
+        private const val EDGE_X = 271
+        private const val NOTCH_START = 248
+        private const val NOTCH_END_WIDTH = 23
+        private const val NOTCH_MIDDLE = 272
+        private const val NOTCH_CLOSED = 48
+        private const val NOTCH_OPEN = 259
 
         private const val WIDTH = 544
         private const val HEIGHT = 224
