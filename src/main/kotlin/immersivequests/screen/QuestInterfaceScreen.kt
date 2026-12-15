@@ -105,7 +105,7 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
     }
 
     // The two halves slide apart from the middle while the edge and notch stretch between them
-    private fun GuiGraphics.renderOpening() {
+    private fun GuiGraphics.renderBorder() {
         val open = openness()
         val offset = ((1 - open) * CLOSED_OFFSET).toInt()
         val gapStart = GAP_START + offset
@@ -123,16 +123,14 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
     }
 
     override fun renderBackground(graphics: GuiGraphics, mouseX: Int, mouseY: Int, delta: Float) {
-        if (!isOpen()) return graphics.renderOpening()
-
-        faded {
+        if (isOpen()) faded {
             graphics.image(SCREEN_IMAGE)
             graphics.box(SCREEN_X, HEADER_Y, SCREEN_WIDTH, HEADER_HEIGHT, HEADER)
             listOf(CHAPTERS, QUESTS, DETAILS).forEach {
                 graphics.box(it.x, COLUMN_TOP, it.width, COLUMN_HEIGHT, PANEL)
             }
         }
-        graphics.image(BORDER)
+        graphics.renderBorder()
     }
 
     override fun render(graphics: GuiGraphics, mouseX: Int, mouseY: Int, delta: Float) {
@@ -218,8 +216,7 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
             "${ImmersiveQuests.MOD_ID}.key.category",
         )
 
-        private val BORDER = ImmersiveQuests.id("textures/gui/quest_interface_border.png")
-        private val SCREEN_IMAGE = ImmersiveQuests.id("textures/gui/quest_interface_screen.png")
+        private val SCREEN_IMAGE = ImmersiveQuests.id("textures/gui/quest_tablet_menus/quest_tablet_background.png")
         private val HANDLE_PART = ImmersiveQuests.id("textures/gui/opening_animation/quest_interface_border_handle_part.png")
         private val RIGHT_PART = ImmersiveQuests.id("textures/gui/opening_animation/quest_interface_border_right_part.png")
         private val EDGES = ImmersiveQuests.id("textures/gui/opening_animation/quest_interface_borders.png")
