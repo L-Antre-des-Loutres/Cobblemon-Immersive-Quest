@@ -124,11 +124,8 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
 
     override fun renderBackground(graphics: GuiGraphics, mouseX: Int, mouseY: Int, delta: Float) {
         if (isOpen()) faded {
-            graphics.image(SCREEN_IMAGE)
-            graphics.box(SCREEN_X, HEADER_Y, SCREEN_WIDTH, HEADER_HEIGHT, HEADER)
-            listOf(CHAPTERS, QUESTS, DETAILS).forEach {
-                graphics.box(it.x, COLUMN_TOP, it.width, COLUMN_HEIGHT, PANEL)
-            }
+            graphics.image(BACKGROUND)
+            graphics.image(PANELS)
         }
         graphics.renderBorder()
     }
@@ -142,8 +139,8 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
             rows.forEach { it.render(graphics, mouseX, mouseY, delta) }
             graphics.disableScissor()
 
-            graphics.drawString(font, title, left + CHAPTERS.x, top + TITLE_Y, TEXT)
-            chapter?.let { graphics.drawString(font, it.title, left + QUESTS.x, top + TITLE_Y, TEXT) }
+            graphics.drawString(font, title, left + CHAPTERS.x + PADDING, top + TITLE_Y, TEXT)
+            chapter?.let { graphics.drawString(font, it.title, left + QUESTS.x + PADDING, top + TITLE_Y, TEXT) }
             renderDetails(graphics)
         }
     }
@@ -179,9 +176,6 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
         RenderSystem.disableBlend()
     }
 
-    private fun GuiGraphics.box(x: Int, y: Int, width: Int, height: Int, color: Int) =
-        fill(left + x, top + y, left + x + width, top + y + height, color)
-
     override fun keyPressed(key: Int, scanCode: Int, modifiers: Int): Boolean {
         val inventory = Minecraft.getInstance().options.keyInventory
         if (OPEN_KEY.matches(key, scanCode) || inventory.matches(key, scanCode)) {
@@ -216,7 +210,8 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
             "${ImmersiveQuests.MOD_ID}.key.category",
         )
 
-        private val SCREEN_IMAGE = ImmersiveQuests.id("textures/gui/quest_tablet_menus/quest_tablet_background.png")
+        private val BACKGROUND = ImmersiveQuests.id("textures/gui/quest_tablet_menus/quest_tablet_background.png")
+        private val PANELS = ImmersiveQuests.id("textures/gui/quest_tablet_menus/quest_tablet_quests.png")
         private val HANDLE_PART = ImmersiveQuests.id("textures/gui/opening_animation/quest_interface_border_handle_part.png")
         private val RIGHT_PART = ImmersiveQuests.id("textures/gui/opening_animation/quest_interface_border_right_part.png")
         private val EDGES = ImmersiveQuests.id("textures/gui/opening_animation/quest_interface_borders.png")
@@ -239,8 +234,6 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
         private const val HEIGHT = 224
         private const val SCREEN_X = 87
         private const val SCREEN_WIDTH = 370
-        private const val HEADER_Y = 19
-        private const val HEADER_HEIGHT = 15
         private const val TITLE_Y = 23
         private const val COLUMN_TOP = 37
         private const val COLUMN_HEIGHT = 169
@@ -252,8 +245,6 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
         private val TEXT_WIDTH = DETAILS.width - 2 * PADDING
         private const val TEXT_STEP = 18
 
-        private const val HEADER = 0xFF2F87A3.toInt()
-        private const val PANEL = 0xFF27647C.toInt()
         private const val TEXT = 0xFFFFFFFF.toInt()
         private const val FADED_TEXT = 0xFFB5D3DC.toInt()
 
