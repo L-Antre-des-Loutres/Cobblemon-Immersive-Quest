@@ -1,0 +1,42 @@
+package immersivequests.network
+
+import immersivequests.ImmersiveQuests
+import immersivequests.model.Chapter
+import immersivequests.model.Quest
+import immersivequests.model.QuestLibrary
+import net.minecraft.network.RegistryFriendlyByteBuf
+import net.minecraft.network.chat.ComponentSerialization
+import net.minecraft.network.codec.ByteBufCodecs
+import net.minecraft.network.codec.StreamCodec
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.resources.ResourceLocation
+
+/** Sends the chapters and quests to a player. Loading problems stay on the server. */
+data class QuestLibraryPayload(val library: QuestLibrary) : CustomPacketPayload {
+    override fun type() = TYPE
+
+    companion object {
+        val TYPE = CustomPacketPayload.Type<QuestLibraryPayload>(ImmersiveQuests.id("quest_library"))
+
+        private val CHAPTER: StreamCodec<RegistryFriendlyByteBuf, Chapter> = StreamCodec.composite(
+            ResourceLocation.STREAM_CODEC, Chapter::id,
+            ComponentSerialization.STREAM_CODEC, Chapter::title,
+            ByteBufCodecs.VAR_INT, Chapter::order,
+            ::Chapter,
+        )
+
+        private val QUEST: StreamCodec<RegistryFriendlyByteBuf, Quest> = StreamCodec.composite(
+            ResourceLocation.STREAM_CODEC, Quest::id,
+            ComponentSerialization.STREAM_CODEC, Quest::title,
+            ComponentSerialization.STREAM_CODEC, Quest::text,
+            ResourceLocation.STREAM_CODEC, Quest::chapter,
+            ByteBufCodecs.VAR_INT, Quest::order,
+            ::Quest,
+        )
+
+        val CODEC: StreamCodec<RegistryFriendlyByteBuf, QuestLibraryPayload> = StreamCodec.composite(
+            CHAPTER.apply(ByteBufCodecs.list()), { it.library.chapters },
+            QUEST.apply(ByteBufCodecs.list()), { it.library.quests },
+        ) { chapters, quests -> QuestLibraryPayload(QuestLibrary(chapters, quests, emptyList())) }
+    }
+}
