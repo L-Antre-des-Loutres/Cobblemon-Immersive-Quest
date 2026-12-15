@@ -146,7 +146,6 @@ class QuestInterfaceScreen(private val library: QuestLibrary) : Screen(Immersive
             graphics.scrollArrows(QUESTS, "light", quests.size, questScroll)
 
             graphics.drawString(font, title, left + CHAPTERS.x + PADDING, top + TITLE_Y, TEXT)
-            chapter?.let { graphics.drawString(font, it.title, left + QUESTS.x + PADDING, top + TITLE_Y, TEXT) }
             renderDetails(graphics)
         }
     }
