@@ -14,6 +14,9 @@ class QuestLibrary(
 
     val sideQuests: List<Quest> get() = quests.filter { it.chapter == null }
 
+    /** The story in the order it is played, then the side quests. */
+    val storyThenSide: List<Quest> get() = story + sideQuests
+
     /** Every datapack with a chapter, a quest or a problem. */
     val packs: List<String> get() =
         (chapters.map { it.id } + quests.map { it.id } + problems.map { it.file }).map { it.namespace }.distinct().sorted()

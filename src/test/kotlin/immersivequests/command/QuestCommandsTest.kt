@@ -241,6 +241,32 @@ class QuestCommandsTest {
     }
 
     @Test
+    fun `progress counts side quests after the chapters`() {
+        val library = QuestLibrary(
+            listOf(chapter("chapter_1", "First")),
+            listOf(quest("lost", "Lost", chapter = null), quest("found", "Found", chapter = null), quest("story", "Story", "chapter_1")),
+            emptyList(),
+        )
+        fun progress(chapter: String? = null) =
+            QuestCommands.describeProgress("Red", setOf(id("lost")), library, "my_pack", chapter).map { it.string }
+
+        assertEquals(listOf("Progress of Red: 0/1 chapters", "First (my_pack:chapter_1): 0/1", "Side quests: 1/2"), progress())
+        assertFalse(progress("chapter_1").any { it.startsWith("Side quests") })
+    }
+
+    @Test
+    fun `suggests side quests after the story`() {
+        val library = QuestLibrary(
+            listOf(chapter("chapter_1", "First")),
+            listOf(quest("a_side", "Side", chapter = null), quest("story", "Story", "chapter_1")),
+            emptyList(),
+        )
+        val suggestions = QuestCommands.suggestQuests(library, SuggestionsBuilder("reset ", "reset ".length)).list.map { it.text }
+
+        assertEquals(listOf("all", "my_pack:story", "my_pack:a_side"), suggestions)
+    }
+
+    @Test
     fun `numbers are green once a chapter is completed`() {
         val library = QuestLibrary(
             listOf(chapter("chapter_1", "First"), chapter("empty", "Empty")),

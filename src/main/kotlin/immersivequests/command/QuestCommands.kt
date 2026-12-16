@@ -99,12 +99,12 @@ object QuestCommands {
         return inOrder(builder, texts.filter { SharedSuggestionProvider.matchesSubStr(builder.remainingLowerCase, it) })
     }
 
-    /** "all", then the quests in the order of the story. */
+    /** "all", then the quests in the order of the story, then the side quests. */
     internal fun suggestQuests(library: QuestLibrary, builder: SuggestionsBuilder): Suggestions {
         val typed = builder.remainingLowerCase
         return inOrder(builder, buildList {
             if (ALL.startsWith(typed)) add(ALL)
-            SharedSuggestionProvider.filterResources(library.story, typed, { it.id }) { add(it.id.toString()) }
+            SharedSuggestionProvider.filterResources(library.storyThenSide, typed, { it.id }) { add(it.id.toString()) }
         })
     }
 
@@ -155,7 +155,7 @@ object QuestCommands {
     }
 
     private fun completeAll(context: CommandContext<CommandSourceStack>, library: QuestLibrary): Int {
-        val quests = library.story.map { it.id }
+        val quests = library.storyThenSide.map { it.id }
         if (quests.isEmpty()) {
             context.source.sendFailure(ImmersiveQuests.message("list.empty"))
             return 0
@@ -267,6 +267,13 @@ object QuestCommands {
         val selected = library.from(pack, chapter)
         val unlocked = library.visibleTo(completed).quests.filter { !it.locked }.map { it.id }.toSet()
         fun count(quests: List<Quest>) = quests.count { it.id in completed }
+        fun addCount(name: MutableComponent, quests: List<Quest>) {
+            // Gray in the summary, so the numbers stand out
+            if (chapter == null) name.withStyle(ChatFormatting.GRAY)
+            val numbers = Component.literal("${count(quests)}/${quests.size}")
+            if (quests.isNotEmpty() && count(quests) == quests.size) numbers.withStyle(ChatFormatting.GREEN)
+            add(Component.empty().append(name.append(": ")).append(numbers))
+        }
 
         if (chapter == null) {
             // A chapter without quests cannot be completed, so it is not counted
@@ -278,12 +285,7 @@ object QuestCommands {
         }
         selected.chapters.forEach {
             val quests = selected.questsIn(it.id)
-            val name = describe(it).append(": ")
-            // Gray in the summary, so the numbers stand out
-            if (chapter == null) name.withStyle(ChatFormatting.GRAY)
-            val numbers = Component.literal("${count(quests)}/${quests.size}")
-            if (quests.isNotEmpty() && count(quests) == quests.size) numbers.withStyle(ChatFormatting.GREEN)
-            add(Component.empty().append(name).append(numbers))
+            addCount(describe(it), quests)
             if (chapter != null) quests.forEach { quest ->
                 val (state, color) = when (quest.id) {
                     in completed -> "completed" to ChatFormatting.GREEN
@@ -293,6 +295,8 @@ object QuestCommands {
                 add(describe(quest).append(": ").append(ImmersiveQuests.message("progress.state_$state").withStyle(color)))
             }
         }
+
+        if (selected.sideQuests.isNotEmpty()) addCount(ImmersiveQuests.message("list.side_quests"), selected.sideQuests)
 
         // The chapter of a quest that is not loaded is unknown
         if (chapter != null) return@buildList
