@@ -10,6 +10,7 @@ import com.mojang.brigadier.suggestion.Suggestions
 import com.mojang.brigadier.suggestion.SuggestionsBuilder
 import immersivequests.ImmersiveQuests
 import immersivequests.loader.QuestManager
+import immersivequests.model.Chapter
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
 import immersivequests.storage.QuestProgress
@@ -20,6 +21,7 @@ import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.commands.arguments.GameProfileArgument
 import net.minecraft.commands.arguments.ResourceLocationArgument
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.MutableComponent
 import net.minecraft.resources.ResourceLocation
 import java.util.concurrent.CompletableFuture
 
@@ -38,13 +40,7 @@ object QuestCommands {
         dispatcher.register(
             Commands.literal("immersivequests")
                 .requires { it.hasPermission(Commands.LEVEL_GAMEMASTERS) }
-                .then(
-                    Commands.literal("list").then(
-                        packArgument()
-                            .executes { list(it, chapter = null) }
-                            .then(chapterArgument().executes { list(it, nameOrNull(it, CHAPTER)) })
-                    )
-                )
+                .then(Commands.literal("list").then(packAndChapter(::list)))
                 .then(
                     Commands.literal("complete").then(
                         playerArgument().then(
@@ -54,10 +50,22 @@ object QuestCommands {
                         )
                     )
                 )
-                .then(Commands.literal("progress").then(playerArgument().executes(::progress)))
+                .then(
+                    Commands.literal("progress").then(
+                        playerArgument()
+                            .executes { progress(it, pack = null, chapter = null) }
+                            .then(packAndChapter(::progress))
+                    )
+                )
                 .then(Commands.literal("reset").then(playerArgument().then(questArgument().executes(::reset))))
         )
     }
+
+    /** A datapack, then an optional chapter. [run] gets null for "all" and for a chapter that was left out. */
+    private fun packAndChapter(run: (CommandContext<CommandSourceStack>, String?, String?) -> Int) =
+        packArgument()
+            .executes { run(it, nameOrNull(it, PACK), null) }
+            .then(chapterArgument().executes { run(it, nameOrNull(it, PACK), nameOrNull(it, CHAPTER)) })
 
     private fun packArgument() = Commands.argument(PACK, StringArgumentType.word())
         .suggests { _, builder -> CompletableFuture.completedFuture(suggestPacks(QuestManager.library, builder)) }
@@ -106,10 +114,9 @@ object QuestCommands {
         return Suggestions(range, texts.map { Suggestion(range, it) })
     }
 
-    private fun list(context: CommandContext<CommandSourceStack>, chapter: String?): Int {
-        val pack = nameOrNull(context, PACK)
+    private fun list(context: CommandContext<CommandSourceStack>, pack: String?, chapter: String?): Int {
         val library = QuestManager.library
-        val refusal = listRefusal(library, pack, chapter)
+        val refusal = selectionRefusal(library, pack, chapter)
         if (refusal != null) {
             context.source.sendFailure(refusal)
             return 0
@@ -119,8 +126,8 @@ object QuestCommands {
         return library.from(pack, chapter).quests.size
     }
 
-    /** Why this pack or chapter cannot be listed, or null if it can. */
-    internal fun listRefusal(library: QuestLibrary, pack: String?, chapter: String?): Component? = when {
+    /** Why this pack or chapter cannot be shown, or null if it can. */
+    internal fun selectionRefusal(library: QuestLibrary, pack: String?, chapter: String?): Component? = when {
         library.packs.isEmpty() -> ImmersiveQuests.message("list.empty")
         pack != null && pack !in library.packs -> ImmersiveQuests.message("list.unknown_pack", pack)
         chapter != null && library.from(pack, chapter).chapters.isEmpty() ->
@@ -191,14 +198,23 @@ object QuestCommands {
         else -> null
     }
 
-    private fun progress(context: CommandContext<CommandSourceStack>): Int {
+    private fun progress(context: CommandContext<CommandSourceStack>, pack: String?, chapter: String?): Int {
         val source = context.source
+        val library = QuestManager.library
+        // Without a pack or chapter, completed quests can be shown even if nothing is loaded
+        val refusal = if (pack == null && chapter == null) null else selectionRefusal(library, pack, chapter)
+        if (refusal != null) {
+            source.sendFailure(refusal)
+            return 0
+        }
+
+        val selected = library.from(pack, chapter).quests
         val progress = QuestProgress.of(source.server)
         return GameProfileArgument.getGameProfiles(context, PLAYER).sumOf { player ->
             val completed = progress.completedBy(player.id)
-            describeProgress(player.name, completed, QuestManager.library)
+            describeProgress(player.name, completed, library, pack, chapter)
                 .forEach { line -> source.sendSuccess({ line }, false) }
-            completed.size
+            selected.count { it.id in completed }
         }
     }
 
@@ -220,7 +236,7 @@ object QuestCommands {
     internal fun describe(library: QuestLibrary, pack: String?, chapter: String? = null): List<Component> = buildList {
         val listed = library.from(pack, chapter)
         listed.chapters.forEach {
-            add(Component.empty().append(it.title).append(" (${it.id})"))
+            add(describe(it))
             listed.questsIn(it.id).forEach { quest -> add(describe(quest)) }
         }
 
@@ -236,24 +252,56 @@ object QuestCommands {
         library.severalStoriesWarning()?.let { add(it.withStyle(ChatFormatting.YELLOW)) }
     }
 
+    /** How many quests are completed in each chapter, or the state of each quest if one chapter was chosen. */
     internal fun describeProgress(
         player: String,
         completed: Set<ResourceLocation>,
         library: QuestLibrary,
+        pack: String? = null,
+        chapter: String? = null,
     ): List<Component> = buildList {
-        if (completed.isEmpty()) {
-            add(ImmersiveQuests.message("progress.empty", player))
-            return@buildList
+        val selected = library.from(pack, chapter)
+        val unlocked = library.visibleTo(completed).quests.filter { !it.locked }.map { it.id }.toSet()
+        fun count(quests: List<Quest>) = quests.count { it.id in completed }
+
+        if (chapter == null) {
+            // A chapter without quests cannot be completed, so it is not counted
+            val chapters = selected.chapters.map { selected.questsIn(it.id) }.filter { it.isNotEmpty() }
+            val done = chapters.count { quests -> count(quests) == quests.size }
+            add(ImmersiveQuests.message("progress.heading", player, done, chapters.size))
+        } else {
+            add(ImmersiveQuests.message("progress.chapter_heading", player))
+        }
+        selected.chapters.forEach {
+            val quests = selected.questsIn(it.id)
+            val name = describe(it).append(": ")
+            // Gray in the summary, so the numbers stand out
+            if (chapter == null) name.withStyle(ChatFormatting.GRAY)
+            val numbers = Component.literal("${count(quests)}/${quests.size}")
+            if (quests.isNotEmpty() && count(quests) == quests.size) numbers.withStyle(ChatFormatting.GREEN)
+            add(Component.empty().append(name).append(numbers))
+            if (chapter != null) quests.forEach { quest ->
+                val (state, color) = when (quest.id) {
+                    in completed -> "completed" to ChatFormatting.GREEN
+                    in unlocked -> "available" to ChatFormatting.WHITE
+                    else -> "locked" to ChatFormatting.GRAY
+                }
+                add(describe(quest).append(": ").append(ImmersiveQuests.message("progress.state_$state").withStyle(color)))
+            }
         }
 
-        add(ImmersiveQuests.message("progress.heading", player))
-        completed.forEach { id ->
-            val quest = library.quests.find { it.id == id }
-            add(quest?.let(::describe) ?: ImmersiveQuests.message("progress.not_loaded", id.toString()).withStyle(ChatFormatting.GRAY))
+        // The chapter of a quest that is not loaded is unknown
+        if (chapter != null) return@buildList
+        val loaded = library.quests.map { it.id }.toSet()
+        completed.filter { it !in loaded && (pack == null || it.namespace == pack) }.sortedBy { it.toString() }.forEach {
+            add(ImmersiveQuests.message("progress.not_loaded", it.toString()).withStyle(ChatFormatting.GRAY))
         }
     }
 
-    // Gray, so the chapter or player above stands out
-    private fun describe(quest: Quest): Component =
+    private fun describe(chapter: Chapter): MutableComponent =
+        Component.empty().append(chapter.title).append(" (${chapter.id})")
+
+    // Gray, so the chapter above stands out
+    private fun describe(quest: Quest): MutableComponent =
         Component.literal("- ").append(quest.title).append(" (${quest.id})").withStyle(ChatFormatting.GRAY)
 }
