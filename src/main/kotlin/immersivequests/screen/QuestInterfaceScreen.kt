@@ -20,13 +20,14 @@ class QuestInterfaceScreen(
     private val library: QuestLibrary,
     private val completed: Set<ResourceLocation>,
 ) : Screen(ImmersiveQuests.message("interface.title")) {
-    private var chapter = library.chapters.firstOrNull()
-    private var quest = chapter?.let { library.questsIn(it.id).firstOrNull() }
+    // Opens on the active quest, or on the last one when the story is finished
+    private var quest = library.activeQuest(completed) ?: library.quests.lastOrNull()
+    private var chapter = library.chapters.find { it.id == quest?.chapter } ?: library.chapters.firstOrNull()
     private val quests get() = chapter?.let { library.questsIn(it.id) }.orEmpty()
 
     // How far each column is scrolled, in pixels
-    private var chapterScroll = 0
-    private var questScroll = 0
+    private var chapterScroll = scrollTo(library.chapters.indexOf(chapter), library.chapters.size)
+    private var questScroll = scrollTo(quests.indexOf(quest), quests.size)
     private var textScroll = 0
 
     // Drawn by render, so they can fade in
@@ -43,8 +44,8 @@ class QuestInterfaceScreen(
         library.chapters.forEachIndexed { index, entry ->
             addRow(CHAPTERS, index, library.chapters.size, chapterScroll, entry.title, entry == chapter, entry.locked) {
                 chapter = entry
-                quest = library.questsIn(entry.id).firstOrNull()
-                questScroll = 0
+                quest = library.activeQuestIn(entry.id, completed) ?: quests.firstOrNull()
+                questScroll = scrollTo(quests.indexOf(quest), quests.size)
                 textScroll = 0
             }
         }
@@ -276,7 +277,8 @@ class QuestInterfaceScreen(
         private const val TITLE_Y = 23
         private const val COLUMN_TOP = 37
         private const val COLUMN_HEIGHT = 169
-        private const val LAST_ROW = (COLUMN_HEIGHT / QuestRow.HEIGHT - 1) * QuestRow.HEIGHT
+        private const val ROW_COUNT = COLUMN_HEIGHT / QuestRow.HEIGHT
+        private const val LAST_ROW = (ROW_COUNT - 1) * QuestRow.HEIGHT
         private const val PADDING = 5
 
         private val CHAPTERS = Column(91, 80, "chapter")
@@ -293,6 +295,10 @@ class QuestInterfaceScreen(
 
         private const val TEXT = 0xFFFFFFFF.toInt()
         private const val FADED_TEXT = 0xFFB5D3DC.toInt()
+
+        /** How far to scroll a list to show this line near the middle, without empty space below the last one. */
+        private fun scrollTo(index: Int, count: Int) =
+            (index - ROW_COUNT / 2).coerceIn(0, maxOf(0, count - ROW_COUNT)) * QuestRow.HEIGHT
 
         internal fun GuiGraphics.drawIcon(icon: ResourceLocation, x: Int, y: Int) {
             // Needed for the fade-in

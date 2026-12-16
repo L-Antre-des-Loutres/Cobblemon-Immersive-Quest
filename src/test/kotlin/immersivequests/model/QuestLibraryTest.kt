@@ -5,6 +5,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -89,6 +90,33 @@ class QuestLibraryTest {
 
         assertEquals(listOf("one", "two"), chapters(library, "a", "b"))
         assertEquals(listOf("new", "a", "b", "c"), quests(library, "a", "b"))
+    }
+
+    @Test
+    fun `active quest is the first one left to complete`() {
+        val library = library(
+            listOf(chapter("one"), chapter("empty"), chapter("three")),
+            // Not in story order, like quests sorted by "order" across chapters
+            listOf(quest("c", "three"), quest("a", "one"), quest("b", "one", WhenLocked.TITLE)),
+        )
+
+        assertEquals("a", activeQuest(library))
+        assertEquals("b", activeQuest(library, "a"))
+        assertEquals("c", activeQuest(library, "a", "b"))
+        assertNull(activeQuest(library, "a", "b", "c"))
+    }
+
+    @Test
+    fun `finished chapter has no active quest`() {
+        val library = library(listOf(chapter("one"), chapter("two")), listOf(quest("a", "one"), quest("b", "two")))
+
+        assertNull(library.activeQuestIn(id("one"), setOf(id("a"))))
+        assertEquals(id("b"), library.activeQuestIn(id("two"), setOf(id("a")))?.id)
+    }
+
+    private fun activeQuest(library: QuestLibrary, vararg completed: String): String? {
+        val ids = completed.map(::id).toSet()
+        return library.visibleTo(ids).activeQuest(ids)?.id?.path
     }
 
     private fun chapters(library: QuestLibrary, vararg completed: String) =
