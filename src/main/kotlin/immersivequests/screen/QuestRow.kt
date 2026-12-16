@@ -9,6 +9,9 @@ import net.minecraft.client.gui.components.AbstractButton
 import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.client.sounds.SoundManager
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.MutableComponent
+import net.minecraft.network.chat.Style
+import net.minecraft.util.StringDecomposer
 
 class QuestRow(
     x: Int,
@@ -36,7 +39,9 @@ class QuestRow(
             completed -> QuestInterfaceScreen.COMPLETED_TEXT
             else -> QuestInterfaceScreen.TEXT
         }
-        renderScrollingString(graphics, font, message, start + font.width(message) / 2, start, y, end, y + height, color)
+        // Green and gray show the state of the quest, so they replace the creator's own colors
+        val title = if (color == QuestInterfaceScreen.TEXT) message else message.recolored(color)
+        renderScrollingString(graphics, font, title, start + font.width(title) / 2, start, y, end, y + height, color)
 
         if (completed) graphics.drawIcon(QuestInterfaceScreen.CHECKMARK, iconStart, y)
     }
@@ -59,4 +64,14 @@ class QuestRow(
         private const val MARGIN = 5
         private const val ICON_GAP = 3
     }
+}
+
+/** The same text in a single [color], keeping other styles such as bold. Also replaces colors written with the § sign. */
+internal fun Component.recolored(color: Int): MutableComponent {
+    val text = Component.empty()
+    StringDecomposer.iterateFormatted(this, Style.EMPTY) { _, style, character ->
+        text.append(Component.literal(Character.toString(character)).withStyle(style.withColor(color and 0xFFFFFF)))
+        true
+    }
+    return text
 }
