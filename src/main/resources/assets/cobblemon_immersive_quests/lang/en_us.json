@@ -33,5 +33,7 @@
   "cobblemon_immersive_quests.progress.reset": "Cleared the quest progress of %s.",
   "cobblemon_immersive_quests.progress.unknown_quest": "Quest \"%s\" does not exist.",
 
+  "cobblemon_immersive_quests.script.unknown_quest": "Dialogue script: %s was used with \"%s\", which is not a loaded quest.",
+
   "cobblemon_immersive_quests.warning.several_stories": "Warning: main story chapters come from several datapacks (%s). They will work, but won't be shown separately."
 }

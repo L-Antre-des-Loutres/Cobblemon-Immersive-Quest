@@ -18,6 +18,10 @@ class QuestLibrary(
     fun activeQuestIn(chapter: ResourceLocation, completed: Set<ResourceLocation>): Quest? =
         questsIn(chapter).find { !it.locked && it.id !in completed }
 
+    /** Unlocked for a player who completed these quests, and not completed yet. */
+    fun isAvailable(quest: ResourceLocation, completed: Set<ResourceLocation>): Boolean =
+        quest !in completed && visibleTo(completed).quests.any { it.id == quest && !it.locked }
+
     /** What a player sees after completing these quests. The first quest of the first chapter is always unlocked. */
     fun visibleTo(completed: Set<ResourceLocation>): QuestLibrary {
         val visibleChapters = mutableListOf<Chapter>()

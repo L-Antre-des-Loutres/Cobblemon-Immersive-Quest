@@ -5,6 +5,7 @@ import immersivequests.command.QuestCommands
 import immersivequests.loader.QuestManager
 import immersivequests.network.QuestLibraryPayload
 import immersivequests.network.QuestProgressPayload
+import immersivequests.script.QuestFunctions
 import immersivequests.storage.QuestProgress
 import net.fabricmc.api.ModInitializer
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
@@ -23,6 +24,7 @@ object ImmersiveQuestsFabric : ModInitializer {
     override fun onInitialize() {
         ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(QuestReloadListener)
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ -> QuestCommands.register(dispatcher) }
+        QuestFunctions.register()
 
         PayloadTypeRegistry.playS2C().register(QuestLibraryPayload.TYPE, QuestLibraryPayload.CODEC)
         PayloadTypeRegistry.playS2C().register(QuestProgressPayload.TYPE, QuestProgressPayload.CODEC)

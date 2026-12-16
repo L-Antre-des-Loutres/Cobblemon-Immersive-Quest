@@ -107,6 +107,16 @@ class QuestLibraryTest {
     }
 
     @Test
+    fun `visible quest is not available while locked or once completed`() {
+        val library = library(listOf(chapter("one")), listOf(quest("a", "one"), quest("b", "one", WhenLocked.TITLE)))
+
+        assertTrue(library.isAvailable(id("a"), emptySet()))
+        assertFalse(library.isAvailable(id("b"), emptySet()))
+        assertFalse(library.isAvailable(id("a"), setOf(id("a"))))
+        assertTrue(library.isAvailable(id("b"), setOf(id("a"))))
+    }
+
+    @Test
     fun `finished chapter has no active quest`() {
         val library = library(listOf(chapter("one"), chapter("two")), listOf(quest("a", "one"), quest("b", "two")))
 

@@ -1,0 +1,118 @@
+package immersivequests.script
+
+import com.bedrockk.molang.MoLang
+import com.bedrockk.molang.runtime.MoLangRuntime
+import com.cobblemon.mod.common.api.molang.MoLangFunctions.addFunctions
+import immersivequests.ImmersiveQuests
+import immersivequests.TestMinecraft
+import immersivequests.model.Chapter
+import immersivequests.model.Quest
+import immersivequests.model.QuestLibrary
+import immersivequests.storage.QuestProgress
+import net.minecraft.network.chat.Component
+import net.minecraft.resources.ResourceLocation
+import org.apache.logging.log4j.LogManager
+import org.apache.logging.log4j.core.LogEvent
+import org.apache.logging.log4j.core.Logger
+import org.apache.logging.log4j.core.appender.AbstractAppender
+import org.apache.logging.log4j.core.config.Property
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import java.util.UUID
+
+/** Runs the functions the way a dialogue file does, through Cobblemon's script language. */
+class QuestFunctionsTest {
+    private val progress = QuestProgress()
+    private val player = UUID.randomUUID()
+    private val library = QuestLibrary(
+        listOf(Chapter(id("one"), Component.literal("One"), 0)),
+        listOf(quest("first"), quest("second")),
+        emptyList(),
+    )
+
+    @Test
+    fun `only the unlocked quest is available`() {
+        assertTrue(run("immersivequests_is_quest_available('my_pack:first')"))
+        assertFalse(run("immersivequests_is_quest_available('my_pack:second')"))
+        assertFalse(run("immersivequests_is_quest_completed('my_pack:first')"))
+    }
+
+    @Test
+    fun `completing the available quest unlocks the next one`() {
+        assertTrue(run("immersivequests_complete_quest('my_pack:first')"))
+
+        assertEquals(setOf(id("first")), progress.completedBy(player))
+        assertTrue(run("immersivequests_is_quest_completed('my_pack:first')"))
+        assertFalse(run("immersivequests_is_quest_available('my_pack:first')"))
+        assertTrue(run("immersivequests_is_quest_available('my_pack:second')"))
+    }
+
+    @Test
+    fun `locked quest cannot be completed`() {
+        assertFalse(run("immersivequests_complete_quest('my_pack:second')"))
+
+        assertTrue(progress.completedBy(player).isEmpty())
+    }
+
+    @Test
+    fun `quest is completed only once`() {
+        run("immersivequests_complete_quest('my_pack:first')")
+
+        assertFalse(run("immersivequests_complete_quest('my_pack:first')"))
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun `unknown quest is reported by every function`() {
+        assertFalse(run("immersivequests_complete_quest('my_pack:typo')"))
+        assertFalse(run("immersivequests_is_quest_available('Not an ID')"))
+        assertFalse(run("immersivequests_is_quest_completed()"))
+
+        val expected = listOf(
+            "Dialogue script: immersivequests_complete_quest was used with \"my_pack:typo\", which is not a loaded quest.",
+            "Dialogue script: immersivequests_is_quest_available was used with \"Not an ID\", which is not a loaded quest.",
+            "Dialogue script: immersivequests_is_quest_completed was used with \"\", which is not a loaded quest.",
+        )
+        assertEquals(expected, errors)
+        assertTrue(progress.completedBy(player).isEmpty())
+    }
+
+    private fun run(script: String): Boolean {
+        val runtime = MoLangRuntime()
+        runtime.environment.query.addFunctions(QuestFunctions.functions(player, { progress }, { library }))
+        return runtime.execute(MoLang.parse("q.$script")).asDouble() == 1.0
+    }
+
+    private fun quest(name: String) =
+        Quest(id(name), Component.literal(name), Component.literal("Story"), id("one"), 0)
+
+    private fun id(path: String) = ResourceLocation.fromNamespaceAndPath("my_pack", path)
+
+    private val errors = mutableListOf<String>()
+    private val logger = LogManager.getLogger(ImmersiveQuests.MOD_ID) as Logger
+    private val appender = object : AbstractAppender("errors", null, null, true, Property.EMPTY_ARRAY) {
+        override fun append(event: LogEvent) {
+            errors += event.message.formattedMessage
+        }
+    }
+
+    @BeforeEach
+    fun watchLog() {
+        appender.start()
+        logger.addAppender(appender)
+    }
+
+    @AfterEach
+    fun stopWatchingLog() = logger.removeAppender(appender)
+
+    companion object {
+        @JvmStatic
+        @BeforeAll
+        fun startMinecraft() = TestMinecraft.start()
+    }
+}
