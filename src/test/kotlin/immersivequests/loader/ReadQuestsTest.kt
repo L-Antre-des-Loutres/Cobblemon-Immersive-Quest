@@ -117,6 +117,33 @@ class ReadQuestsTest {
     }
 
     @Test
+    fun `reads side quests`() {
+        val library = read(
+            "my_pack:side" to """{"title": "Q", "text": "T", "side_quest": true}""",
+            "my_pack:story" to """{"title": "Q", "text": "T", "chapter": "my_pack:chapter_1", "side_quest": false}""",
+        )
+
+        assertTrue(library.problems.isEmpty())
+        assertEquals(listOf(id("my_pack:side")), library.sideQuests.map { it.id })
+        assertEquals(listOf(id("my_pack:story")), library.story.map { it.id })
+    }
+
+    @Test
+    fun `reports story fields in side quests`() {
+        fun sideQuest(field: String, value: String) =
+            """{"title": "Q", "text": "T", "side_quest": true, "$field": $value}"""
+
+        assertProblem("a side quest cannot have \"chapter\"", sideQuest("chapter", "\"my_pack:chapter_1\""))
+        assertProblem("a side quest cannot have \"order\"", sideQuest("order", "1"))
+        assertProblem("a side quest cannot have \"when_locked\"", sideQuest("when_locked", "\"title\""))
+    }
+
+    @Test
+    fun `reports bad side_quest`() {
+        assertProblem("\"side_quest\" must be true or false", """{"title": "Q", "text": "T", "side_quest": "yes"}""")
+    }
+
+    @Test
     fun `broken quest does not stop others`() {
         val library = read("my_pack:bad" to "{", "my_pack:good" to quest())
 

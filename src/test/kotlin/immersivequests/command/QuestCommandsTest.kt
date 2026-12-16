@@ -134,6 +134,19 @@ class QuestCommandsTest {
     }
 
     @Test
+    fun `lists side quests after the chapters`() {
+        val chapters = listOf(chapter("chapter_1", "First"))
+        val quests = listOf(
+            quest("lost", "Lost", chapter = null), quest("other", "Other", chapter = null, pack = "other_pack"), quest("story", "Story", "chapter_1"),
+        )
+        val story = listOf("First (my_pack:chapter_1)", "- Story (my_pack:story)")
+
+        assertEquals(story + listOf("Side quests", "- Lost (my_pack:lost)"), lines(chapters, quests, emptyList(), "my_pack", null))
+        assertEquals(listOf("Side quests", "- Other (other_pack:other)"), lines(chapters, quests, emptyList(), "other_pack", null))
+        assertEquals(story, lines(chapters, quests, emptyList(), "my_pack", "chapter_1"))
+    }
+
+    @Test
     fun `shows problems last`() {
         val problem = LoadProblem(id("bad"), ImmersiveQuests.message("problem.missing_field", "title"))
 
@@ -381,8 +394,8 @@ class QuestCommandsTest {
     private fun chapter(name: String, title: String, pack: String = "my_pack") =
         Chapter(id(name, pack), Component.literal(title), 0)
 
-    private fun quest(name: String, title: String, chapter: String, pack: String = "my_pack") =
-        Quest(id(name, pack), Component.literal(title), Component.literal("Text"), id(chapter), 0)
+    private fun quest(name: String, title: String, chapter: String?, pack: String = "my_pack") =
+        Quest(id(name, pack), Component.literal(title), Component.literal("Text"), chapter?.let { id(it) }, 0)
 
     private fun id(path: String, pack: String = "my_pack") = ResourceLocation.fromNamespaceAndPath(pack, path)
 

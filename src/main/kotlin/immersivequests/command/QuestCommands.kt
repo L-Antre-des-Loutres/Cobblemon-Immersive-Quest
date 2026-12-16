@@ -239,6 +239,10 @@ object QuestCommands {
             add(describe(it))
             listed.questsIn(it.id).forEach { quest -> add(describe(quest)) }
         }
+        if (listed.sideQuests.isNotEmpty()) {
+            add(ImmersiveQuests.message("list.side_quests"))
+            listed.sideQuests.forEach { add(describe(it)) }
+        }
 
         val problems = listed.problems
         if (problems.isNotEmpty()) {

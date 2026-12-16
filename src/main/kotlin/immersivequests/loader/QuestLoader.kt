@@ -16,6 +16,8 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.util.GsonHelper
 
 object QuestLoader {
+    private val STORY_FIELDS = listOf("chapter", "order", "when_locked")
+
     fun load(
         chapterFiles: Map<ResourceLocation, String>,
         questFiles: Map<ResourceLocation, String>,
@@ -27,7 +29,7 @@ object QuestLoader {
         val loadedChapters = chapters.map { it.id }.toSet()
         val quests = readFiles(questFiles, problems) { id, json ->
             val quest = readQuest(id, json)
-            if (quest.chapter !in loadedChapters) {
+            if (quest.chapter != null && quest.chapter !in loadedChapters) {
                 val problem = if (quest.chapter in chapterFiles) "broken_chapter" else "unknown_chapter"
                 throw InvalidFileException(problem, quest.chapter.toString())
             }
@@ -53,8 +55,13 @@ object QuestLoader {
     private fun readChapter(id: ResourceLocation, json: JsonObject) =
         Chapter(id, json.text("title"), json.order(), json.whenLocked())
 
-    private fun readQuest(id: ResourceLocation, json: JsonObject) =
-        Quest(id, json.text("title"), json.text("text"), json.id("chapter"), json.order(), json.whenLocked())
+    private fun readQuest(id: ResourceLocation, json: JsonObject): Quest {
+        val side = json.boolean("side_quest")
+        if (side) STORY_FIELDS.find(json::has)?.let { throw InvalidFileException("not_for_side_quests", it) }
+
+        val chapter = if (side) null else json.id("chapter")
+        return Quest(id, json.text("title"), json.text("text"), chapter, json.order(), json.whenLocked())
+    }
 
     private fun parse(text: String): JsonObject = try {
         // Prevent invisible marks at the start of a file
@@ -73,6 +80,12 @@ object QuestLoader {
         val value = get(field) ?: throw InvalidFileException("missing_field", field)
         return (value as? JsonPrimitive)?.takeIf { it.isString }?.let { ResourceLocation.tryParse(it.asString) }
             ?: throw InvalidFileException("invalid_id", field)
+    }
+
+    private fun JsonObject.boolean(field: String): Boolean {
+        val value = get(field) ?: return false
+        return (value as? JsonPrimitive)?.takeIf { it.isBoolean }?.asBoolean
+            ?: throw InvalidFileException("invalid_boolean", field)
     }
 
     private fun JsonObject.order(): Int {

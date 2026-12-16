@@ -10,6 +10,7 @@ import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.resources.ResourceLocation
+import java.util.Optional
 
 /** Sends the chapters and quests to a player. Loading problems stay on the server. */
 data class QuestLibraryPayload(val library: QuestLibrary) : CustomPacketPayload {
@@ -29,10 +30,10 @@ data class QuestLibraryPayload(val library: QuestLibrary) : CustomPacketPayload 
             ResourceLocation.STREAM_CODEC, Quest::id,
             ComponentSerialization.STREAM_CODEC, Quest::title,
             ComponentSerialization.STREAM_CODEC, Quest::text,
-            ResourceLocation.STREAM_CODEC, Quest::chapter,
+            ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC), { Optional.ofNullable(it.chapter) },
             ByteBufCodecs.VAR_INT, Quest::order,
             ByteBufCodecs.BOOL, Quest::locked,
-        ) { id, title, text, chapter, order, locked -> Quest(id, title, text, chapter, order, locked = locked) }
+        ) { id, title, text, chapter, order, locked -> Quest(id, title, text, chapter.orElse(null), order, locked = locked) }
 
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, QuestLibraryPayload> = StreamCodec.composite(
             CHAPTER.apply(ByteBufCodecs.list()), { it.library.chapters },

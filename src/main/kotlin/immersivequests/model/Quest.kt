@@ -7,7 +7,8 @@ data class Quest(
     val id: ResourceLocation,
     val title: Component,
     val text: Component,
-    val chapter: ResourceLocation,
+    /** Null for a side quest, which is not part of the story. */
+    val chapter: ResourceLocation?,
     val order: Int,
     val whenLocked: WhenLocked = WhenLocked.HIDDEN,
     val locked: Boolean = false,

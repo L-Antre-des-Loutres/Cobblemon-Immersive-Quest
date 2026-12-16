@@ -124,6 +124,16 @@ class QuestLibraryTest {
         assertEquals(id("b"), library.activeQuestIn(id("two"), setOf(id("a")))?.id)
     }
 
+    @Test
+    fun `side quests stay out of the story`() {
+        val library = library(listOf(chapter("one")), listOf(quest("side", null), quest("a", "one"), quest("b", "one")))
+
+        assertEquals(listOf("a"), quests(library, "side"))
+        assertEquals(listOf(id("a"), id("b")), library.story.map { it.id })
+        assertTrue(library.isAvailable(id("side"), emptySet()))
+        assertFalse(library.isAvailable(id("side"), setOf(id("side"))))
+    }
+
     private fun activeQuest(library: QuestLibrary, vararg completed: String): String? {
         val ids = completed.map(::id).toSet()
         return library.visibleTo(ids).activeQuest(ids)?.id?.path
@@ -140,8 +150,8 @@ class QuestLibraryTest {
     private fun chapter(name: String, whenLocked: WhenLocked = WhenLocked.HIDDEN) =
         Chapter(id(name), Component.literal(name), 0, whenLocked)
 
-    private fun quest(name: String, chapter: String, whenLocked: WhenLocked = WhenLocked.HIDDEN) =
-        Quest(id(name), Component.literal(name), Component.literal("Story"), id(chapter), 0, whenLocked)
+    private fun quest(name: String, chapter: String?, whenLocked: WhenLocked = WhenLocked.HIDDEN) =
+        Quest(id(name), Component.literal(name), Component.literal("Story"), chapter?.let(::id), 0, whenLocked)
 
     private fun id(path: String) = ResourceLocation.fromNamespaceAndPath("my_pack", path)
 

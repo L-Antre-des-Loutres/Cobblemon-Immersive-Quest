@@ -12,12 +12,15 @@ class QuestLibrary(
     /** The quests in the order they are played. */
     val story: List<Quest> get() = chapters.flatMap { questsIn(it.id) }
 
+    val sideQuests: List<Quest> get() = quests.filter { it.chapter == null }
+
     /** Every datapack with a chapter, a quest or a problem. */
     val packs: List<String> get() =
         (chapters.map { it.id } + quests.map { it.id } + problems.map { it.file }).map { it.namespace }.distinct().sorted()
 
     /**
      * Only what this pack adds, with the chapters of other packs it adds quests to. Null means every pack or chapter.
+     * Side quests are only left out when a chapter is chosen.
      * Keeps every problem of the pack, because a file that did not load may belong to any chapter.
      */
     fun from(pack: String?, chapter: String? = null): QuestLibrary {
@@ -28,7 +31,7 @@ class QuestLibrary(
         }
         return QuestLibrary(
             packChapters,
-            packQuests.filter { quest -> packChapters.any { it.id == quest.chapter } },
+            packQuests.filter { quest -> if (quest.chapter == null) chapter == null else packChapters.any { it.id == quest.chapter } },
             problems.filter { pack == null || it.file.namespace == pack },
         )
     }
@@ -42,11 +45,11 @@ class QuestLibrary(
     fun activeQuestIn(chapter: ResourceLocation, completed: Set<ResourceLocation>): Quest? =
         questsIn(chapter).find { !it.locked && it.id !in completed }
 
-    /** Unlocked for a player who completed these quests, and not completed yet. */
+    /** Unlocked for a player who completed these quests, and not completed yet. Side quests are always unlocked. */
     fun isAvailable(quest: ResourceLocation, completed: Set<ResourceLocation>): Boolean =
-        quest !in completed && visibleTo(completed).quests.any { it.id == quest && !it.locked }
+        quest !in completed && (sideQuests + visibleTo(completed).quests).any { it.id == quest && !it.locked }
 
-    /** What a player sees after completing these quests. The first quest of the first chapter is always unlocked. */
+    /** What a player sees of the story after completing these quests. The first quest of the first chapter is always unlocked. */
     fun visibleTo(completed: Set<ResourceLocation>): QuestLibrary {
         val visibleChapters = mutableListOf<Chapter>()
         val visibleQuests = mutableListOf<Quest>()
