@@ -8,9 +8,11 @@ import immersivequests.model.Chapter
 import immersivequests.model.LoadProblem
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
+import net.minecraft.ChatFormatting
 import net.minecraft.commands.CommandSource
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.TextColor
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.phys.Vec2
 import net.minecraft.world.phys.Vec3
@@ -90,6 +92,22 @@ class QuestCommandsTest {
             "- my_pack:removed (not loaded)",
         )
         assertEquals(expected, lines.map { it.string })
+    }
+
+    @Test
+    fun `only quests are gray`() {
+        val library = QuestLibrary(
+            listOf(chapter("chapter_1", "First")),
+            listOf(quest("first_quest", "Quest title", "chapter_1")),
+            emptyList(),
+        )
+        val gray = TextColor.fromLegacyFormat(ChatFormatting.GRAY)
+
+        assertEquals(listOf(null, gray), QuestCommands.describe(library).map { it.style.color })
+        assertEquals(
+            listOf(null, gray, gray),
+            QuestCommands.describeProgress("Red", setOf(id("first_quest"), id("removed")), library).map { it.style.color },
+        )
     }
 
     @Test

@@ -194,10 +194,11 @@ object QuestCommands {
         add(ImmersiveQuests.message("progress.heading", player))
         completed.forEach { id ->
             val quest = library.quests.find { it.id == id }
-            add(quest?.let(::describe) ?: ImmersiveQuests.message("progress.not_loaded", id.toString()))
+            add(quest?.let(::describe) ?: ImmersiveQuests.message("progress.not_loaded", id.toString()).withStyle(ChatFormatting.GRAY))
         }
     }
 
+    // Gray, so the chapter or player above stands out
     private fun describe(quest: Quest): Component =
-        Component.literal("- ").append(quest.title).append(" (${quest.id})")
+        Component.literal("- ").append(quest.title).append(" (${quest.id})").withStyle(ChatFormatting.GRAY)
 }
