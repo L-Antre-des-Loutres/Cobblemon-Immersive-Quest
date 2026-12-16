@@ -8,6 +8,7 @@ import net.minecraft.Util
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.components.AbstractButton
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.resources.sounds.SimpleSoundInstance
 import net.minecraft.network.chat.Component
@@ -20,6 +21,8 @@ class QuestInterfaceScreen(
     private val library: QuestLibrary,
     private val completed: Set<ResourceLocation>,
 ) : Screen(ImmersiveQuests.message("interface.title")) {
+    private var tab = Tab.STORY
+
     // Opens on the active quest, or on the last one when the story is finished
     private var quest = library.activeQuest(completed) ?: library.quests.lastOrNull()
     private var chapter = library.chapters.find { it.id == quest?.chapter } ?: library.chapters.firstOrNull()
@@ -31,7 +34,7 @@ class QuestInterfaceScreen(
     private var textScroll = 0
 
     // Drawn by render, so they can fade in
-    private val rows = mutableListOf<QuestRow>()
+    private val buttons = mutableListOf<AbstractButton>()
 
     private var openedAt = 0L
 
@@ -39,8 +42,20 @@ class QuestInterfaceScreen(
     private val left get() = (width - SCREEN_WIDTH) / 2 - SCREEN_X
     private val top get() = (height - HEIGHT) / 2
 
+    private val textWidth get() = tab.details.width - 2 * PADDING
+    private val titleWidth get() = textWidth - ICON_WIDTH - PADDING
+
     override fun init() {
-        rows.clear()
+        buttons.clear()
+        Tab.entries.forEachIndexed { index, entry ->
+            buttons += addWidget(QuestTab(left + CHAPTERS.x + index * QuestTab.WIDTH, top + TABS_Y, entry.title, entry == tab) {
+                tab = entry
+                rebuildWidgets()
+            })
+        }
+        // Side quests do not exist yet
+        if (tab == Tab.SIDE) return
+
         library.chapters.forEachIndexed { index, entry ->
             addRow(CHAPTERS, index, library.chapters.size, chapterScroll, entry.title, entry == chapter, entry.locked) {
                 chapter = entry
@@ -79,13 +94,13 @@ class QuestInterfaceScreen(
         val first = if (scroll > 0) QuestRow.HEIGHT else 0
         val last = if (continuesBelow(count, scroll)) LAST_ROW - QuestRow.HEIGHT else LAST_ROW
         row.visible = y in first..last
-        rows += addWidget(row)
+        buttons += addWidget(row)
     }
 
     private fun continuesBelow(count: Int, scroll: Int) = (count - 1) * QuestRow.HEIGHT - scroll > LAST_ROW
 
     override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
-        if (!inColumns(mouseY)) return false
+        if (!inColumns(mouseY) || tab == Tab.SIDE) return false
         val x = mouseX - left
         // One step per wheel notch, also for touchpads that send small amounts
         val direction = -scrollY.sign.toInt()
@@ -95,7 +110,7 @@ class QuestInterfaceScreen(
                 chapterScroll = (chapterScroll + direction * QuestRow.HEIGHT).coerceIn(0, maxOf(0, library.chapters.size - 2) * QuestRow.HEIGHT)
             QUESTS.contains(x) ->
                 questScroll = (questScroll + direction * QuestRow.HEIGHT).coerceIn(0, maxOf(0, quests.size - 2) * QuestRow.HEIGHT)
-            DETAILS.contains(x) ->
+            tab.details.contains(x) ->
                 textScroll = (textScroll + direction * TEXT_STEP).coerceIn(0, maxOf(0, detailsHeight() - font.lineHeight))
             else -> return false
         }
@@ -146,7 +161,7 @@ class QuestInterfaceScreen(
     override fun renderBackground(graphics: GuiGraphics, mouseX: Int, mouseY: Int, delta: Float) {
         if (isOpen()) faded {
             graphics.image(BACKGROUND)
-            graphics.image(PANELS)
+            graphics.image(tab.texture)
         }
         graphics.renderBorder()
     }
@@ -156,9 +171,11 @@ class QuestInterfaceScreen(
         if (!isOpen()) return
 
         faded {
-            rows.forEach { it.render(graphics, mouseX, mouseY, delta) }
-            graphics.scrollArrows(CHAPTERS, library.chapters.size, chapterScroll)
-            graphics.scrollArrows(QUESTS, quests.size, questScroll)
+            buttons.forEach { it.render(graphics, mouseX, mouseY, delta) }
+            if (tab == Tab.STORY) {
+                graphics.scrollArrows(CHAPTERS, library.chapters.size, chapterScroll)
+                graphics.scrollArrows(QUESTS, quests.size, questScroll)
+            }
 
             graphics.drawCenteredString(font, title, width / 2, top + TITLE_Y, TEXT)
             renderDetails(graphics)
@@ -181,28 +198,29 @@ class QuestInterfaceScreen(
     }
 
     private fun renderDetails(graphics: GuiGraphics) {
-        val x = left + DETAILS.x + PADDING
+        val x = left + tab.details.x + PADDING
         val y = top + COLUMN_TOP + PADDING
-        val shown = quest
+        val shown = quest.takeIf { tab == Tab.STORY }
         if (shown == null) {
-            graphics.drawWordWrap(font, ImmersiveQuests.message("interface.no_quests"), x, y, TEXT_WIDTH, FADED_TEXT)
+            val message = ImmersiveQuests.message(if (tab == Tab.STORY) "interface.no_quests" else "interface.no_side_quests")
+            graphics.drawWordWrap(font, message, x, y, textWidth, FADED_TEXT)
             return
         }
 
         // Starts at the top of the icon, which is higher than the title
-        graphics.enableScissor(x, y - ICON_RISE, x + TEXT_WIDTH, top + COLUMN_TOP + COLUMN_HEIGHT - PADDING)
+        graphics.enableScissor(x, y - ICON_RISE, x + textWidth, top + COLUMN_TOP + COLUMN_HEIGHT - PADDING)
         val title = shown.title.copy().withStyle { it.withBold(true) }
-        val titleHeight = font.wordWrapHeight(title, TITLE_WIDTH)
-        graphics.drawWordWrap(font, title, x, y - textScroll, TITLE_WIDTH, TEXT)
-        graphics.drawIcon(if (shown.id in completed) CHECKMARK else PENDING, x + TEXT_WIDTH - ICON_WIDTH, y - textScroll - ICON_RISE)
-        graphics.drawWordWrap(font, shown.text, x, y - textScroll + titleHeight + PADDING, TEXT_WIDTH, TEXT)
+        val titleHeight = font.wordWrapHeight(title, titleWidth)
+        graphics.drawWordWrap(font, title, x, y - textScroll, titleWidth, TEXT)
+        graphics.drawIcon(if (shown.id in completed) CHECKMARK else PENDING, x + textWidth - ICON_WIDTH, y - textScroll - ICON_RISE)
+        graphics.drawWordWrap(font, shown.text, x, y - textScroll + titleHeight + PADDING, textWidth, TEXT)
         graphics.disableScissor()
     }
 
     private fun detailsHeight(): Int {
         val shown = quest ?: return 0
         val title = shown.title.copy().withStyle { it.withBold(true) }
-        return font.wordWrapHeight(title, TITLE_WIDTH) + PADDING + font.wordWrapHeight(shown.text, TEXT_WIDTH)
+        return font.wordWrapHeight(title, titleWidth) + PADDING + font.wordWrapHeight(shown.text, textWidth)
     }
 
     /** Draws the columns [fromX, fromX + fromWidth) of a full-size image, stretched to [toX, toX + toWidth). */
@@ -236,6 +254,15 @@ class QuestInterfaceScreen(
 
     override fun isPauseScreen() = false
 
+    /** [details] is where the description goes. */
+    private enum class Tab(val details: Column) {
+        STORY(Column(285, 168)),
+        SIDE(Column(175, 278));
+
+        val title = ImmersiveQuests.message("interface.tab_${name.lowercase()}")
+        val texture = ImmersiveQuests.id("textures/gui/tablet_quest_menu/${name.lowercase()}_quest_menu.png")
+    }
+
     /** [list] is the end of the names of its row images. */
     private class Column(val x: Int, val width: Int, val list: String = "") {
         fun contains(screenX: Double) = screenX >= x && screenX < x + width
@@ -251,7 +278,6 @@ class QuestInterfaceScreen(
         internal val CHECKMARK = ImmersiveQuests.id("textures/gui/icon_checkmark.png")
         private val PENDING = ImmersiveQuests.id("textures/gui/icon_pending.png")
         private val BACKGROUND = ImmersiveQuests.id("textures/gui/tablet_quest_menu/quest_background.png")
-        private val PANELS = ImmersiveQuests.id("textures/gui/tablet_quest_menu/quest_menu.png")
         private val HANDLE_PART = ImmersiveQuests.id("textures/gui/tablet_pieces/tablet_border_handle_part.png")
         private val RIGHT_PART = ImmersiveQuests.id("textures/gui/tablet_pieces/tablet_border_right_part.png")
         private val EDGES = ImmersiveQuests.id("textures/gui/tablet_pieces/tablet_borders.png")
@@ -274,6 +300,7 @@ class QuestInterfaceScreen(
         private const val HEIGHT = 224
         private const val SCREEN_X = 87
         private const val SCREEN_WIDTH = 370
+        private const val TABS_Y = 19
         private const val TITLE_Y = 23
         private const val COLUMN_TOP = 37
         private const val COLUMN_HEIGHT = 169
@@ -283,15 +310,12 @@ class QuestInterfaceScreen(
 
         private val CHAPTERS = Column(91, 80, "chapter")
         private val QUESTS = Column(175, 106, "quest")
-        private val DETAILS = Column(285, 168)
-        private val TEXT_WIDTH = DETAILS.width - 2 * PADDING
         private const val TEXT_STEP = 18
 
         // The icon at the right of the title, raised so both are centred on the same line
         internal const val ICON_WIDTH = 10
         private const val ICON_HEIGHT = 14
         private const val ICON_RISE = 3
-        private val TITLE_WIDTH = TEXT_WIDTH - ICON_WIDTH - PADDING
 
         private const val TEXT = 0xFFFFFFFF.toInt()
         private const val FADED_TEXT = 0xFFB5D3DC.toInt()
