@@ -32,9 +32,9 @@ class QuestRow(
         val iconStart = x + width - MARGIN - QuestInterfaceScreen.ICON_WIDTH
         val end = if (completed) iconStart - ICON_GAP else x + width - MARGIN
         val color = when {
-            !active -> LOCKED_TEXT
-            completed -> COMPLETED_TEXT
-            else -> TEXT
+            !active -> QuestInterfaceScreen.LOCKED_TEXT
+            completed -> QuestInterfaceScreen.COMPLETED_TEXT
+            else -> QuestInterfaceScreen.TEXT
         }
         renderScrollingString(graphics, font, message, start + font.width(message) / 2, start, y, end, y + height, color)
 
@@ -58,10 +58,5 @@ class QuestRow(
         const val HEIGHT = 14
         private const val MARGIN = 5
         private const val ICON_GAP = 3
-
-        private const val TEXT = 0xFFFFFFFF.toInt()
-        private const val LOCKED_TEXT = 0xFFC0C0C0.toInt()
-        // The green of the checkmark
-        private const val COMPLETED_TEXT = 0xFF55F450.toInt()
     }
 }

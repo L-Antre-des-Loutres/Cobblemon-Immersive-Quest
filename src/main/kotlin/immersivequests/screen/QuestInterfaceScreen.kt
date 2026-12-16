@@ -317,8 +317,10 @@ class QuestInterfaceScreen(
         private const val ICON_HEIGHT = 14
         private const val ICON_RISE = 3
 
-        private const val TEXT = 0xFFFFFFFF.toInt()
-        private const val FADED_TEXT = 0xFFB5D3DC.toInt()
+        internal const val TEXT = 0xFFFFFFFF.toInt()
+        internal const val FADED_TEXT = 0xFFB5D3DC.toInt()
+        internal const val LOCKED_TEXT = 0xFFC0C0C0.toInt()
+        internal const val COMPLETED_TEXT = 0xFF55F450.toInt()
 
         /** How far to scroll a list to show this line near the middle, without empty space below the last one. */
         private fun scrollTo(index: Int, count: Int) =

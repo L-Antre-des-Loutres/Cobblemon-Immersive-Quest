@@ -22,7 +22,7 @@ class QuestTab(
     override fun onPress() = select()
 
     override fun renderWidget(graphics: GuiGraphics, mouseX: Int, mouseY: Int, delta: Float) {
-        val color = if (selected || isHoveredOrFocused) TEXT else FADED_TEXT
+        val color = if (selected || isHoveredOrFocused) QuestInterfaceScreen.TEXT else QuestInterfaceScreen.FADED_TEXT
         // Centred, or scrolling sideways when a translation is too long
         renderScrollingString(graphics, Minecraft.getInstance().font, message, x + MARGIN, y, x + width - MARGIN, y + height, color)
     }
@@ -35,8 +35,5 @@ class QuestTab(
         const val WIDTH = 40
         private const val HEIGHT = 15
         private const val MARGIN = 2
-
-        private const val TEXT = 0xFFFFFFFF.toInt()
-        private const val FADED_TEXT = 0xFFB5D3DC.toInt()
     }
 }
