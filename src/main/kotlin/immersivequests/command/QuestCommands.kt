@@ -2,6 +2,7 @@ package immersivequests.command
 
 import com.mojang.authlib.GameProfile
 import com.mojang.brigadier.CommandDispatcher
+import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.context.StringRange
 import com.mojang.brigadier.suggestion.Suggestion
@@ -23,6 +24,8 @@ import net.minecraft.resources.ResourceLocation
 import java.util.concurrent.CompletableFuture
 
 object QuestCommands {
+    private const val PACK = "datapack"
+    private const val CHAPTER = "chapter"
     private const val PLAYER = "player"
     private const val QUEST = "quest"
     private const val FORCE = "force"
@@ -35,7 +38,13 @@ object QuestCommands {
         dispatcher.register(
             Commands.literal("immersivequests")
                 .requires { it.hasPermission(Commands.LEVEL_GAMEMASTERS) }
-                .then(Commands.literal("list").executes { list(it.source) })
+                .then(
+                    Commands.literal("list").then(
+                        packArgument()
+                            .executes { list(it, chapter = null) }
+                            .then(chapterArgument().executes { list(it, nameOrNull(it, CHAPTER)) })
+                    )
+                )
                 .then(
                     Commands.literal("complete").then(
                         playerArgument().then(
@@ -50,27 +59,74 @@ object QuestCommands {
         )
     }
 
+    private fun packArgument() = Commands.argument(PACK, StringArgumentType.word())
+        .suggests { _, builder -> CompletableFuture.completedFuture(suggestPacks(QuestManager.library, builder)) }
+
+    // Greedy, because the name of a chapter in a subfolder contains "/"
+    private fun chapterArgument() = Commands.argument(CHAPTER, StringArgumentType.greedyString())
+        .suggests { context, builder ->
+            CompletableFuture.completedFuture(suggestChapters(QuestManager.library, nameOrNull(context, PACK), builder))
+        }
+
+    /** The datapack or chapter that was typed, or null for "all". */
+    private fun nameOrNull(context: CommandContext<CommandSourceStack>, argument: String): String? =
+        StringArgumentType.getString(context, argument).takeIf { it != ALL }
+
     // Also finds players who are offline
     private fun playerArgument() = Commands.argument(PLAYER, GameProfileArgument.gameProfile())
 
     private fun questArgument() = Commands.argument(QUEST, ResourceLocationArgument.id())
         .suggests { _, builder -> CompletableFuture.completedFuture(suggestQuests(QuestManager.library, builder)) }
 
-    /** "all", then the quests in the order of the story. The builder itself would sort them alphabetically. */
+    /** "all", then every datapack. */
+    internal fun suggestPacks(library: QuestLibrary, builder: SuggestionsBuilder): Suggestions =
+        suggestNames(library.packs, builder)
+
+    /** "all", then the chapters of this pack in the order of the story. */
+    internal fun suggestChapters(library: QuestLibrary, pack: String?, builder: SuggestionsBuilder): Suggestions =
+        suggestNames(library.from(pack).chapters.map { it.id.path }, builder)
+
+    private fun suggestNames(names: List<String>, builder: SuggestionsBuilder): Suggestions {
+        val texts = (listOf(ALL) + names).distinct()
+        return inOrder(builder, texts.filter { SharedSuggestionProvider.matchesSubStr(builder.remainingLowerCase, it) })
+    }
+
+    /** "all", then the quests in the order of the story. */
     internal fun suggestQuests(library: QuestLibrary, builder: SuggestionsBuilder): Suggestions {
         val typed = builder.remainingLowerCase
-        val range = StringRange.between(builder.start, builder.input.length)
-        val texts = buildList {
+        return inOrder(builder, buildList {
             if (ALL.startsWith(typed)) add(ALL)
             SharedSuggestionProvider.filterResources(library.story, typed, { it.id }) { add(it.id.toString()) }
-        }
+        })
+    }
+
+    /** Keeps the order of [texts]. The builder itself would sort them alphabetically. */
+    private fun inOrder(builder: SuggestionsBuilder, texts: List<String>): Suggestions {
+        val range = StringRange.between(builder.start, builder.input.length)
         return Suggestions(range, texts.map { Suggestion(range, it) })
     }
 
-    private fun list(source: CommandSourceStack): Int {
+    private fun list(context: CommandContext<CommandSourceStack>, chapter: String?): Int {
+        val pack = nameOrNull(context, PACK)
         val library = QuestManager.library
-        describe(library).forEach { line -> source.sendSuccess({ line }, false) }
-        return library.quests.size
+        val refusal = listRefusal(library, pack, chapter)
+        if (refusal != null) {
+            context.source.sendFailure(refusal)
+            return 0
+        }
+
+        describe(library, pack, chapter).forEach { line -> context.source.sendSuccess({ line }, false) }
+        return library.from(pack, chapter).quests.size
+    }
+
+    /** Why this pack or chapter cannot be listed, or null if it can. */
+    internal fun listRefusal(library: QuestLibrary, pack: String?, chapter: String?): Component? = when {
+        library.packs.isEmpty() -> ImmersiveQuests.message("list.empty")
+        pack != null && pack !in library.packs -> ImmersiveQuests.message("list.unknown_pack", pack)
+        chapter != null && library.from(pack, chapter).chapters.isEmpty() ->
+            if (pack == null) ImmersiveQuests.message("list.unknown_chapter_anywhere", chapter)
+            else ImmersiveQuests.message("list.unknown_chapter", pack, chapter)
+        else -> null
     }
 
     private fun complete(context: CommandContext<CommandSourceStack>, force: Boolean): Int {
@@ -161,13 +217,14 @@ object QuestCommands {
         }
     }
 
-    internal fun describe(library: QuestLibrary): List<Component> = buildList {
-        library.chapters.forEach { chapter ->
-            add(Component.empty().append(chapter.title).append(" (${chapter.id})"))
-            library.questsIn(chapter.id).forEach { add(describe(it)) }
+    internal fun describe(library: QuestLibrary, pack: String?, chapter: String? = null): List<Component> = buildList {
+        val listed = library.from(pack, chapter)
+        listed.chapters.forEach {
+            add(Component.empty().append(it.title).append(" (${it.id})"))
+            listed.questsIn(it.id).forEach { quest -> add(describe(quest)) }
         }
 
-        val problems = library.problems
+        val problems = listed.problems
         if (problems.isNotEmpty()) {
             val heading =
                 if (problems.size == 1) ImmersiveQuests.message("list.one_problem")
@@ -177,8 +234,6 @@ object QuestCommands {
         }
 
         library.severalStoriesWarning()?.let { add(it.withStyle(ChatFormatting.YELLOW)) }
-
-        if (isEmpty()) add(ImmersiveQuests.message("list.empty"))
     }
 
     internal fun describeProgress(

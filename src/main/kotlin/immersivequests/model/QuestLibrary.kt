@@ -12,6 +12,27 @@ class QuestLibrary(
     /** The quests in the order they are played. */
     val story: List<Quest> get() = chapters.flatMap { questsIn(it.id) }
 
+    /** Every datapack with a chapter, a quest or a problem. */
+    val packs: List<String> get() =
+        (chapters.map { it.id } + quests.map { it.id } + problems.map { it.file }).map { it.namespace }.distinct().sorted()
+
+    /**
+     * Only what this pack adds, with the chapters of other packs it adds quests to. Null means every pack or chapter.
+     * Keeps every problem of the pack, because a file that did not load may belong to any chapter.
+     */
+    fun from(pack: String?, chapter: String? = null): QuestLibrary {
+        val packQuests = quests.filter { pack == null || it.id.namespace == pack }
+        val packChapters = chapters.filter { candidate ->
+            (pack == null || candidate.id.namespace == pack || packQuests.any { it.chapter == candidate.id }) &&
+                (chapter == null || candidate.id.path == chapter)
+        }
+        return QuestLibrary(
+            packChapters,
+            packQuests.filter { quest -> packChapters.any { it.id == quest.chapter } },
+            problems.filter { pack == null || it.file.namespace == pack },
+        )
+    }
+
     fun questsIn(chapter: ResourceLocation): List<Quest> = quests.filter { it.chapter == chapter }
 
     /** The first unlocked quest of the story that is not completed, or null if there is none. */

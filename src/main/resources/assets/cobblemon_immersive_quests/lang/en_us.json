@@ -12,6 +12,9 @@
   "cobblemon_immersive_quests.list.empty": "No chapters or quests loaded.",
   "cobblemon_immersive_quests.list.one_problem": "1 problem:",
   "cobblemon_immersive_quests.list.several_problems": "%s problems:",
+  "cobblemon_immersive_quests.list.unknown_chapter": "Datapack \"%s\" has no loaded chapter \"%s\".",
+  "cobblemon_immersive_quests.list.unknown_chapter_anywhere": "No datapack has a loaded chapter \"%s\".",
+  "cobblemon_immersive_quests.list.unknown_pack": "No chapters or quests found in datapack \"%s\".",
 
   "cobblemon_immersive_quests.problem.broken_chapter": "chapter \"%s\" could not be loaded",
   "cobblemon_immersive_quests.problem.invalid_id": "\"%s\" is not a valid ID",
