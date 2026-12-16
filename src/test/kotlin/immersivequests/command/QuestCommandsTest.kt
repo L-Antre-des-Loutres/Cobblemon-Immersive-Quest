@@ -15,6 +15,7 @@ import net.minecraft.world.phys.Vec2
 import net.minecraft.world.phys.Vec3
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -98,8 +99,26 @@ class QuestCommandsTest {
     }
 
     @Test
+    fun `locked quest is only completed by force`() {
+        val first = quest("first_quest", "First quest", "chapter_1")
+        val second = quest("second_quest", "Second quest", "chapter_1")
+        val library = QuestLibrary(listOf(chapter("chapter_1", "First")), listOf(first, second), emptyList())
+        fun refusal(quest: Quest, completed: Set<ResourceLocation>, force: Boolean = false) =
+            QuestCommands.refusal("Red", quest, completed, library, force)?.string
+
+        assertNull(refusal(first, emptySet()))
+        assertEquals(
+            "Red has not unlocked \"Second quest\" yet. Add \"force\" to the command to complete it anyway.",
+            refusal(second, emptySet()),
+        )
+        assertNull(refusal(second, emptySet(), force = true))
+        assertNull(refusal(second, setOf(first.id)))
+        assertEquals("Red has already completed \"First quest\".", refusal(first, setOf(first.id), force = true))
+    }
+
+    @Test
     fun `only operators can use it`() {
-        listOf("list", "complete Red my_pack:first_quest", "progress Red", "reset Red").forEach {
+        listOf("list", "complete Red my_pack:first_quest", "complete Red my_pack:first_quest force", "progress Red", "reset Red").forEach {
             assertTrue(canRun(it, permission = 2), it)
             assertFalse(canRun(it, permission = 0), it)
         }

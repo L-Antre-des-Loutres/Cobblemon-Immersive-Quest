@@ -57,6 +57,16 @@ class QuestFunctionsTest {
         assertFalse(run("immersivequests_complete_quest('my_pack:second')"))
 
         assertTrue(progress.completedBy(player).isEmpty())
+        val expected = "Dialogue script: \"my_pack:second\" was not completed, because the player has not unlocked it."
+        assertEquals(listOf(expected), logged)
+    }
+
+    @Test
+    fun `locked quest can be completed by force`() {
+        assertFalse(run("immersivequests_complete_quest('my_pack:second', false)"))
+        assertTrue(run("immersivequests_complete_quest('my_pack:second', true)"))
+
+        assertEquals(setOf(id("second")), progress.completedBy(player))
     }
 
     @Test
@@ -64,7 +74,7 @@ class QuestFunctionsTest {
         run("immersivequests_complete_quest('my_pack:first')")
 
         assertFalse(run("immersivequests_complete_quest('my_pack:first')"))
-        assertTrue(errors.isEmpty())
+        assertTrue(logged.isEmpty())
     }
 
     @Test
@@ -78,7 +88,7 @@ class QuestFunctionsTest {
             "Dialogue script: immersivequests_is_quest_available was used with \"Not an ID\", which is not a loaded quest.",
             "Dialogue script: immersivequests_is_quest_completed was used with \"\", which is not a loaded quest.",
         )
-        assertEquals(expected, errors)
+        assertEquals(expected, logged)
         assertTrue(progress.completedBy(player).isEmpty())
     }
 
@@ -93,11 +103,11 @@ class QuestFunctionsTest {
 
     private fun id(path: String) = ResourceLocation.fromNamespaceAndPath("my_pack", path)
 
-    private val errors = mutableListOf<String>()
+    private val logged = mutableListOf<String>()
     private val logger = LogManager.getLogger(ImmersiveQuests.MOD_ID) as Logger
-    private val appender = object : AbstractAppender("errors", null, null, true, Property.EMPTY_ARRAY) {
+    private val appender = object : AbstractAppender("logged", null, null, true, Property.EMPTY_ARRAY) {
         override fun append(event: LogEvent) {
-            errors += event.message.formattedMessage
+            logged += event.message.formattedMessage
         }
     }
 

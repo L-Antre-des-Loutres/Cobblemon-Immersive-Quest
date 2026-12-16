@@ -19,6 +19,7 @@ import net.minecraft.resources.ResourceLocation
 object QuestCommands {
     private const val PLAYER = "player"
     private const val QUEST = "quest"
+    private const val FORCE = "force"
 
     fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
         dispatcher.register(
@@ -32,7 +33,8 @@ object QuestCommands {
                                 .suggests { _, builder ->
                                     SharedSuggestionProvider.suggestResource(QuestManager.library.quests.map { it.id }, builder)
                                 }
-                                .executes(::complete)
+                                .executes { complete(it, force = false) }
+                                .then(Commands.literal(FORCE).executes { complete(it, force = true) })
                         )
                     )
                 )
@@ -50,10 +52,11 @@ object QuestCommands {
         return library.quests.size
     }
 
-    private fun complete(context: CommandContext<CommandSourceStack>): Int {
+    private fun complete(context: CommandContext<CommandSourceStack>, force: Boolean): Int {
         val source = context.source
         val id = ResourceLocationArgument.getId(context, QUEST)
-        val quest = QuestManager.library.quests.find { it.id == id }
+        val library = QuestManager.library
+        val quest = library.quests.find { it.id == id }
         if (quest == null) {
             source.sendFailure(ImmersiveQuests.message("progress.unknown_quest", id.toString()))
             return 0
@@ -61,11 +64,26 @@ object QuestCommands {
 
         val progress = QuestProgress.of(source.server)
         return GameProfileArgument.getGameProfiles(context, PLAYER).count { player ->
-            val changed = progress.complete(player.id, id)
-            if (changed) source.sendSuccess({ ImmersiveQuests.message("progress.completed", player.name, quest.title) }, true)
-            else source.sendFailure(ImmersiveQuests.message("progress.already_completed", player.name, quest.title))
-            changed
+            val refusal = refusal(player.name, quest, progress.completedBy(player.id), library, force)
+            if (refusal == null) {
+                progress.complete(player.id, id)
+                source.sendSuccess({ ImmersiveQuests.message("progress.completed", player.name, quest.title) }, true)
+            } else source.sendFailure(refusal)
+            refusal == null
         }
+    }
+
+    /** Why this quest cannot be completed, or null if it can. */
+    internal fun refusal(
+        player: String,
+        quest: Quest,
+        completed: Set<ResourceLocation>,
+        library: QuestLibrary,
+        force: Boolean,
+    ): Component? = when {
+        quest.id in completed -> ImmersiveQuests.message("progress.already_completed", player, quest.title)
+        !force && !library.isAvailable(quest.id, completed) -> ImmersiveQuests.message("progress.locked", player, quest.title, FORCE)
+        else -> null
     }
 
     private fun progress(context: CommandContext<CommandSourceStack>): Int {

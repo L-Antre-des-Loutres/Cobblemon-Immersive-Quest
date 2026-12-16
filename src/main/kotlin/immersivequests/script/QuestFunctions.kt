@@ -26,17 +26,25 @@ object QuestFunctions {
         progress: () -> QuestProgress,
         library: () -> QuestLibrary,
     ): Map<String, (MoParams) -> Any> {
-        fun function(name: String, action: (Quest) -> Boolean): Pair<String, (MoParams) -> Any> =
-            name to { params -> findQuest(name, params, library())?.let(action) ?: false }
+        fun function(name: String, action: (Quest, MoParams) -> Boolean): Pair<String, (MoParams) -> Any> =
+            name to { params -> findQuest(name, params, library())?.let { action(it, params) } ?: false }
 
         fun isAvailable(quest: Quest) = library().isAvailable(quest.id, progress().completedBy(player))
 
         // Prefixed, because every mod shares the same list of player functions
         return mapOf(
-            function("immersivequests_is_quest_completed") { it.id in progress().completedBy(player) },
-            function("immersivequests_is_quest_available") { isAvailable(it) },
-            // Returns false, and changes nothing, if the quest is locked or already completed
-            function("immersivequests_complete_quest") { isAvailable(it) && progress().complete(player, it.id) },
+            function("immersivequests_is_quest_completed") { quest, _ -> quest.id in progress().completedBy(player) },
+            function("immersivequests_is_quest_available") { quest, _ -> isAvailable(quest) },
+            // A second parameter, true, also completes a locked quest. Returns false if nothing changed
+            function("immersivequests_complete_quest") { quest, params ->
+                val force = params.contains(1) && params.get<MoValue>(1).asDouble() != 0.0
+                val completed = quest.id in progress().completedBy(player)
+                if (force || completed || isAvailable(quest)) progress().complete(player, quest.id)
+                else {
+                    ImmersiveQuests.LOGGER.warn(ImmersiveQuests.message("script.locked_quest", quest.id.toString()).string)
+                    false
+                }
+            },
         )
     }
 
