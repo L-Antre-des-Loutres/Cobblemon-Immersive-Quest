@@ -160,7 +160,7 @@ class QuestInterfaceScreen(
             graphics.scrollArrows(CHAPTERS, library.chapters.size, chapterScroll)
             graphics.scrollArrows(QUESTS, quests.size, questScroll)
 
-            graphics.drawString(font, title, left + CHAPTERS.x + PADDING, top + TITLE_Y, TEXT)
+            graphics.drawCenteredString(font, title, width / 2, top + TITLE_Y, TEXT)
             renderDetails(graphics)
         }
     }
