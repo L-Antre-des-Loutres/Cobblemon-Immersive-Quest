@@ -20,7 +20,9 @@
   "cobblemon_immersive_quests.problem.invalid_text": "\"%s\" is not valid text",
   "cobblemon_immersive_quests.problem.invalid_when_locked": "\"%s\" must be \"title\", \"unknown\" or \"hidden\"",
   "cobblemon_immersive_quests.problem.missing_field": "\"%s\" is missing",
+  "cobblemon_immersive_quests.problem.unknown_action": "this dialogue uses \"%s\", which is not a quest action",
   "cobblemon_immersive_quests.problem.unknown_chapter": "chapter \"%s\" does not exist",
+  "cobblemon_immersive_quests.problem.unknown_quest": "this dialogue uses quest \"%s\", which is not loaded",
   "cobblemon_immersive_quests.problem.unreadable_file": "could not be read: %s",
 
   "cobblemon_immersive_quests.progress.already_completed": "%s has already completed \"%s\".",

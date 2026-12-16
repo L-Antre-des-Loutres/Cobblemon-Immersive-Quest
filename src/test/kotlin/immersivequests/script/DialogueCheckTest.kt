@@ -1,0 +1,57 @@
+package immersivequests.script
+
+import immersivequests.TestMinecraft
+import immersivequests.model.Quest
+import net.minecraft.network.chat.Component
+import net.minecraft.resources.ResourceLocation
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Test
+
+class DialogueCheckTest {
+    @Test
+    fun `correct dialogue has no problems`() {
+        val text = """
+            "q.dialogue.set_page(q.player.immersivequests_is_quest_completed('my_pack:first') ? 'after' : 'before');"
+            "q.player.immersivequests_complete_quest( 'my_pack:first', true );"
+            "q.player.Immersivequests_Is_Quest_Available('my_pack:first')"
+        """
+
+        assertEquals(emptyList<String>(), problems(text))
+    }
+
+    @Test
+    fun `unknown quest is reported once per dialogue`() {
+        val text = """
+            "q.player.immersivequests_is_quest_available('my_pack:typo')"
+            "q.player.immersivequests_complete_quest('my_pack:typo')"
+        """
+
+        assertEquals(listOf("my_pack:professor: this dialogue uses quest \"my_pack:typo\", which is not loaded"), problems(text))
+    }
+
+    @Test
+    fun `unknown action is reported`() {
+        val expected = "my_pack:professor: this dialogue uses \"immersivequests_complet_quest\", which is not a quest action"
+
+        assertEquals(listOf(expected), problems("q.player.immersivequests_complet_quest('my_pack:first')"))
+    }
+
+    @Test
+    fun `other actions and IDs from a script are left alone`() {
+        assertEquals(emptyList<String>(), problems("q.player.run_command('help'); q.player.immersivequests_complete_quest(t.quest);"))
+    }
+
+    private fun problems(text: String): List<String> {
+        val quest = Quest(id("first"), Component.literal("First"), Component.literal("Story"), id("one"), 0)
+        return DialogueCheck.findProblems(mapOf(id("professor") to text), listOf(quest)).map { it.toString() }
+    }
+
+    private fun id(path: String) = ResourceLocation.fromNamespaceAndPath("my_pack", path)
+
+    companion object {
+        @JvmStatic
+        @BeforeAll
+        fun startMinecraft() = TestMinecraft.start()
+    }
+}

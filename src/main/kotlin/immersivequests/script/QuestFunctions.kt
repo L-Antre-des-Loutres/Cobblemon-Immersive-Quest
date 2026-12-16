@@ -8,11 +8,14 @@ import immersivequests.loader.QuestManager
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
 import immersivequests.storage.QuestProgress
+import net.minecraft.Util
 import net.minecraft.server.level.ServerPlayer
 import java.util.UUID
 
 /** What quest creators can use in Cobblemon's dialogue files: `q.player.immersivequests_complete_quest('my_pack:my_quest')` */
 object QuestFunctions {
+    val names: Set<String> = functions(Util.NIL_UUID, ::QuestProgress, { QuestLibrary(emptyList(), emptyList(), emptyList()) }).keys
+
     fun register() {
         PlayerMoLangFunctions.custom.add { player ->
             if (player is ServerPlayer) functions(player.uuid, { QuestProgress.of(player.server) }, { QuestManager.library })

@@ -71,6 +71,26 @@ class QuestManagerTest {
         assertTrue(QuestManager.library.problems.isEmpty())
     }
 
+    @Test
+    fun `reports mistakes in dialogues until they are fixed`() {
+        writeChapter("pack")
+        writeQuest("pack", "first_quest", "Title")
+        writeDialogue("pack", "my_pack:typo")
+        reload("pack")
+        assertEquals(
+            listOf("my_pack:professor: this dialogue uses quest \"my_pack:typo\", which is not loaded"),
+            QuestManager.library.problems.map { it.toString() },
+        )
+
+        writeDialogue("pack", "my_pack:first_quest")
+        reload("pack")
+        assertTrue(QuestManager.library.problems.isEmpty())
+    }
+
+    private fun writeDialogue(pack: String, quest: String) =
+        folder.resolve("$pack/data/my_pack/dialogues/professor.json").createParentDirectories()
+            .writeText("""{"initializationAction": "q.player.immersivequests_complete_quest('$quest')"}""")
+
     private fun writeChapter(pack: String) = write(pack, "chapters/chapter_1", """{"title": "Chapter title"}""")
 
     private fun writeQuest(pack: String, name: String, title: String) =

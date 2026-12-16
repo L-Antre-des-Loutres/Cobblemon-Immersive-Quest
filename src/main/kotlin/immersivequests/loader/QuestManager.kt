@@ -3,6 +3,7 @@ package immersivequests.loader
 import immersivequests.ImmersiveQuests
 import immersivequests.model.LoadProblem
 import immersivequests.model.QuestLibrary
+import immersivequests.script.DialogueCheck
 import net.minecraft.resources.FileToIdConverter
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.resources.ResourceManager
@@ -11,6 +12,7 @@ import java.io.IOException
 object QuestManager {
     private val CHAPTER_FILES = FileToIdConverter.json("${ImmersiveQuests.MOD_ID}/chapters")
     private val QUEST_FILES = FileToIdConverter.json("${ImmersiveQuests.MOD_ID}/quests")
+    private val DIALOGUE_FILES = FileToIdConverter.json("dialogues")
 
     @Volatile
     var library = QuestLibrary(emptyList(), emptyList(), emptyList())
@@ -22,7 +24,8 @@ object QuestManager {
             readTexts(resources, CHAPTER_FILES, unreadable),
             readTexts(resources, QUEST_FILES, unreadable),
         )
-        library = QuestLibrary(loaded.chapters, loaded.quests, unreadable + loaded.problems)
+        val dialogueProblems = DialogueCheck.findProblems(readTexts(resources, DIALOGUE_FILES, unreadable), loaded.quests)
+        library = QuestLibrary(loaded.chapters, loaded.quests, unreadable + loaded.problems + dialogueProblems)
 
         library.problems.forEach { ImmersiveQuests.LOGGER.error(it.toString()) }
         library.severalStoriesWarning()?.let { ImmersiveQuests.LOGGER.warn(it.string) }
