@@ -22,8 +22,11 @@ class QuestProgress : SavedData() {
     fun completedBy(player: UUID): Set<ResourceLocation> = completed[player].orEmpty()
 
     /** Returns false if the player had already completed it. */
-    fun complete(player: UUID, quest: ResourceLocation): Boolean {
-        val added = completed.getOrPut(player) { mutableSetOf() }.add(quest)
+    fun complete(player: UUID, quest: ResourceLocation): Boolean = complete(player, listOf(quest))
+
+    /** Returns false if the player had already completed all of them. */
+    fun complete(player: UUID, quests: Collection<ResourceLocation>): Boolean {
+        val added = completed.getOrPut(player) { mutableSetOf() }.addAll(quests)
         if (added) changed(player)
         return added
     }
@@ -31,6 +34,15 @@ class QuestProgress : SavedData() {
     /** Returns false if the player had no progress. */
     fun reset(player: UUID): Boolean {
         val removed = completed.remove(player) != null
+        if (removed) changed(player)
+        return removed
+    }
+
+    /** Returns false if the player had not completed it. */
+    fun reset(player: UUID, quest: ResourceLocation): Boolean {
+        val quests = completed[player] ?: return false
+        val removed = quests.remove(quest)
+        if (quests.isEmpty()) completed.remove(player)
         if (removed) changed(player)
         return removed
     }

@@ -24,14 +24,18 @@
   "cobblemon_immersive_quests.problem.unreadable_file": "could not be read: %s",
 
   "cobblemon_immersive_quests.progress.already_completed": "%s has already completed \"%s\".",
+  "cobblemon_immersive_quests.progress.already_completed_all": "%s has already completed every quest.",
   "cobblemon_immersive_quests.progress.completed": "Marked \"%2$s\" as completed for %1$s.",
+  "cobblemon_immersive_quests.progress.completed_all": "Marked every quest as completed for %s.",
   "cobblemon_immersive_quests.progress.empty": "%s has not completed any quests.",
   "cobblemon_immersive_quests.progress.heading": "Quests completed by %s:",
   "cobblemon_immersive_quests.progress.invalid_player": "Quest progress: skipped \"%s\", which is not a valid player ID.",
   "cobblemon_immersive_quests.progress.invalid_quest": "Quest progress: skipped \"%s\", which is not a valid quest ID (player %s).",
   "cobblemon_immersive_quests.progress.locked": "%s has not unlocked \"%s\" yet. Add \"%s\" to the command to complete it anyway.",
+  "cobblemon_immersive_quests.progress.not_completed": "%s has not completed \"%s\".",
   "cobblemon_immersive_quests.progress.not_loaded": "- %s (not loaded)",
   "cobblemon_immersive_quests.progress.reset": "Cleared the quest progress of %s.",
+  "cobblemon_immersive_quests.progress.reset_quest": "Marked \"%2$s\" as not completed for %1$s.",
   "cobblemon_immersive_quests.progress.unknown_quest": "Quest \"%s\" does not exist.",
 
   "cobblemon_immersive_quests.script.locked_quest": "Dialogue script: \"%s\" was not completed, because the player has not unlocked it.",

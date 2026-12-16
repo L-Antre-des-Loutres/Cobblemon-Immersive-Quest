@@ -53,6 +53,29 @@ class QuestProgressTest {
     }
 
     @Test
+    fun `resetting one quest keeps the others`() {
+        progress.complete(player, listOf(id("first"), id("second")))
+
+        assertTrue(progress.reset(player, id("first")))
+        assertFalse(progress.reset(player, id("first")))
+        assertEquals(setOf(id("second")), progress.completedBy(player))
+
+        assertTrue(progress.reset(player, id("second")))
+        assertFalse(progress.reset(player))
+    }
+
+    @Test
+    fun `completing several quests is one change`() {
+        var changes = 0
+        progress.onChange = { changes++ }
+        progress.complete(player, id("first"))
+
+        assertTrue(progress.complete(player, listOf(id("first"), id("second"))))
+        assertFalse(progress.complete(player, listOf(id("first"), id("second"))))
+        assertEquals(2, changes)
+    }
+
+    @Test
     fun `changes are marked for saving`() {
         progress.complete(player, id("first"))
         assertTrue(progress.isDirty)

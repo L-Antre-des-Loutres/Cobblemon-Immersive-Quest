@@ -1,6 +1,7 @@
 package immersivequests.command
 
 import com.mojang.brigadier.CommandDispatcher
+import com.mojang.brigadier.suggestion.SuggestionsBuilder
 import immersivequests.ImmersiveQuests
 import immersivequests.TestMinecraft
 import immersivequests.model.Chapter
@@ -117,8 +118,28 @@ class QuestCommandsTest {
     }
 
     @Test
+    fun `suggests all first, then quests in the order of the story`() {
+        val library = QuestLibrary(
+            listOf(chapter("chapter_1", "First"), chapter("chapter_2", "Second")),
+            listOf(quest("quest_10", "A", "chapter_2"), quest("working", "B", "chapter_1"), quest("quest_9", "C", "chapter_1")),
+            emptyList(),
+        )
+        fun suggestions(typed: String) =
+            QuestCommands.suggestQuests(library, SuggestionsBuilder("reset Red $typed", "reset Red ".length)).list.map { it.text }
+
+        assertEquals(listOf("all", "my_pack:working", "my_pack:quest_9", "my_pack:quest_10"), suggestions(""))
+        assertEquals(listOf("all"), suggestions("al"))
+        assertEquals(listOf("my_pack:quest_9", "my_pack:quest_10"), suggestions("my_pack:quest"))
+    }
+
+    @Test
+    fun `reset needs to be told what to reset`() {
+        assertFalse(canRun("reset Red", permission = 2))
+    }
+
+    @Test
     fun `only operators can use it`() {
-        listOf("list", "complete Red my_pack:first_quest", "complete Red my_pack:first_quest force", "progress Red", "reset Red").forEach {
+        listOf("list", "complete Red my_pack:first_quest", "complete Red my_pack:first_quest force", "progress Red", "reset Red all", "reset Red my_pack:first_quest").forEach {
             assertTrue(canRun(it, permission = 2), it)
             assertFalse(canRun(it, permission = 0), it)
         }

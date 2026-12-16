@@ -9,6 +9,9 @@ class QuestLibrary(
     val quests: List<Quest>,
     val problems: List<LoadProblem>)
 {
+    /** The quests in the order they are played. */
+    val story: List<Quest> get() = chapters.flatMap { questsIn(it.id) }
+
     fun questsIn(chapter: ResourceLocation): List<Quest> = quests.filter { it.chapter == chapter }
 
     /** The first unlocked quest of the story that is not completed, or null if there is none. */
