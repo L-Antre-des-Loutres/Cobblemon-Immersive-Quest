@@ -9,4 +9,14 @@ data class Quest(
     val text: Component,
     val chapter: ResourceLocation,
     val order: Int,
-)
+    val whenLocked: WhenLocked = WhenLocked.HIDDEN,
+    val locked: Boolean = false,
+) {
+    /** What a player sees before unlocking it, without the story, or null if nothing. */
+    fun lock(): Quest? = when (whenLocked) {
+        WhenLocked.TITLE -> copy(text = Component.empty(), locked = true)
+        WhenLocked.UNKNOWN ->
+            copy(id = WhenLocked.UNKNOWN_ID, title = WhenLocked.UNKNOWN_TITLE, text = Component.empty(), locked = true)
+        WhenLocked.HIDDEN -> null
+    }
+}

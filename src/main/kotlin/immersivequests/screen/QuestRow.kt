@@ -24,14 +24,18 @@ class QuestRow(
 
     override fun renderWidget(graphics: GuiGraphics, mouseX: Int, mouseY: Int, delta: Float) {
         if (selected) graphics.highlight("selected")
-        else if (isHoveredOrFocused) graphics.highlight("hovered")
+        else if (active && isHoveredOrFocused) graphics.highlight("hovered")
 
         // Long titles scroll sideways; short ones stay on the left
         val font = Minecraft.getInstance().font
         val start = x + MARGIN
         val iconStart = x + width - MARGIN - QuestInterfaceScreen.ICON_WIDTH
         val end = if (completed) iconStart - ICON_GAP else x + width - MARGIN
-        val color = if (completed) COMPLETED_TEXT else TEXT
+        val color = when {
+            !active -> LOCKED_TEXT
+            completed -> COMPLETED_TEXT
+            else -> TEXT
+        }
         renderScrollingString(graphics, font, message, start + font.width(message) / 2, start, y, end, y + height, color)
 
         if (completed) graphics.drawIcon(QuestInterfaceScreen.CHECKMARK, iconStart, y)
@@ -56,6 +60,7 @@ class QuestRow(
         private const val ICON_GAP = 3
 
         private const val TEXT = 0xFFFFFFFF.toInt()
+        private const val LOCKED_TEXT = 0xFFC0C0C0.toInt()
         // The green of the checkmark
         private const val COMPLETED_TEXT = 0xFF55F450.toInt()
     }

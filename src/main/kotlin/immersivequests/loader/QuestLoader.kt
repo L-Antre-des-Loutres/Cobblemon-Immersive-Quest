@@ -9,6 +9,7 @@ import immersivequests.model.Chapter
 import immersivequests.model.LoadProblem
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
+import immersivequests.model.WhenLocked
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.ComponentSerialization
 import net.minecraft.resources.ResourceLocation
@@ -50,10 +51,10 @@ object QuestLoader {
     }
 
     private fun readChapter(id: ResourceLocation, json: JsonObject) =
-        Chapter(id, json.text("title"), json.order())
+        Chapter(id, json.text("title"), json.order(), json.whenLocked())
 
     private fun readQuest(id: ResourceLocation, json: JsonObject) =
-        Quest(id, json.text("title"), json.text("text"), json.id("chapter"), json.order())
+        Quest(id, json.text("title"), json.text("text"), json.id("chapter"), json.order(), json.whenLocked())
 
     private fun parse(text: String): JsonObject = try {
         // Prevent invisible marks at the start of a file
@@ -78,6 +79,12 @@ object QuestLoader {
         val value = get("order") ?: return 0
         return (value as? JsonPrimitive)?.takeIf { it.isNumber }?.asString?.toIntOrNull()
             ?: throw InvalidFileException("invalid_number", "order")
+    }
+
+    private fun JsonObject.whenLocked(): WhenLocked {
+        val value = get("when_locked") ?: return WhenLocked.HIDDEN
+        return WhenLocked.entries.find { value == JsonPrimitive(it.name.lowercase()) }
+            ?: throw InvalidFileException("invalid_when_locked", "when_locked")
     }
 
     private class InvalidFileException(key: String, value: String) : Exception(key) {

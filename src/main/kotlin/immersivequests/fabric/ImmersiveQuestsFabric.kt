@@ -26,23 +26,20 @@ object ImmersiveQuestsFabric : ModInitializer {
 
         PayloadTypeRegistry.playS2C().register(QuestLibraryPayload.TYPE, QuestLibraryPayload.CODEC)
         PayloadTypeRegistry.playS2C().register(QuestProgressPayload.TYPE, QuestProgressPayload.CODEC)
-        ServerPlayConnectionEvents.JOIN.register { handler, _, _ ->
-            sendQuests(handler.player)
-            sendProgress(handler.player)
-        }
+        ServerPlayConnectionEvents.JOIN.register { handler, _, _ -> sendQuests(handler.player) }
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register { server, _, _ -> server.playerList.players.forEach(::sendQuests) }
         ServerLifecycleEvents.SERVER_STARTED.register { server ->
-            QuestProgress.of(server).onChange = { id -> server.playerList.getPlayer(id)?.let(::sendProgress) }
+            QuestProgress.of(server).onChange = { id -> server.playerList.getPlayer(id)?.let(::sendQuests) }
         }
 
         ImmersiveQuests.LOGGER.info("Cobblemon Immersive Quests loaded")
     }
 
-    private fun sendQuests(player: ServerPlayer) = send(player, QuestLibraryPayload(QuestManager.library))
-
-    private fun sendProgress(player: ServerPlayer) {
+    /** Sends what the player has completed and unlocked, never what is still secret. */
+    private fun sendQuests(player: ServerPlayer) {
         // A copy, because in single player the interface would share the set the server changes
         val completed = QuestProgress.of(player.server).completedBy(player.uuid).toSet()
+        send(player, QuestLibraryPayload(QuestManager.library.visibleTo(completed)))
         send(player, QuestProgressPayload(completed))
     }
 

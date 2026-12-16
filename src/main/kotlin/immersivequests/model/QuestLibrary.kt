@@ -11,6 +11,30 @@ class QuestLibrary(
 {
     fun questsIn(chapter: ResourceLocation): List<Quest> = quests.filter { it.chapter == chapter }
 
+    /** What a player sees after completing these quests. The first quest of the first chapter is always unlocked. */
+    fun visibleTo(completed: Set<ResourceLocation>): QuestLibrary {
+        val visibleChapters = mutableListOf<Chapter>()
+        val visibleQuests = mutableListOf<Quest>()
+
+        var previousChapterDone = true
+        chapters.forEach { chapter ->
+            val quests = questsIn(chapter.id)
+            // Progress keeps it unlocked, even if quests are added before it later
+            val unlocked = previousChapterDone || quests.any { it.id in completed }
+            previousChapterDone = unlocked && quests.all { it.id in completed }
+            (if (unlocked) chapter else chapter.lock())?.let(visibleChapters::add)
+            if (!unlocked) return@forEach
+
+            var previousQuestDone = true
+            quests.forEach { quest ->
+                val done = quest.id in completed
+                (if (previousQuestDone || done) quest else quest.lock())?.let(visibleQuests::add)
+                previousQuestDone = done
+            }
+        }
+        return QuestLibrary(visibleChapters, visibleQuests, emptyList())
+    }
+
     fun severalStoriesWarning(): MutableComponent? {
         val packs = chapters.map { it.id.namespace }.distinct().sorted()
         if (packs.size < 2) return null

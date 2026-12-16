@@ -2,6 +2,7 @@ package immersivequests.loader
 
 import immersivequests.TestMinecraft
 import immersivequests.model.QuestLibrary
+import immersivequests.model.WhenLocked
 import net.minecraft.resources.ResourceLocation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -95,6 +96,24 @@ class ReadQuestsTest {
             ),
             library.problems.map { it.toString() },
         )
+    }
+
+    @Test
+    fun `reads how it appears when locked`() {
+        val library = read(
+            "my_pack:a" to quest(),
+            "my_pack:b" to """{"title": "Q", "text": "T", "chapter": "my_pack:chapter_1", "when_locked": "title"}""",
+            "my_pack:c" to """{"title": "Q", "text": "T", "chapter": "my_pack:chapter_1", "when_locked": "unknown"}""",
+        )
+
+        assertEquals(listOf(WhenLocked.HIDDEN, WhenLocked.TITLE, WhenLocked.UNKNOWN), library.quests.map { it.whenLocked })
+    }
+
+    @Test
+    fun `reports bad when_locked`() {
+        val message = "\"when_locked\" must be \"title\", \"unknown\" or \"hidden\""
+        assertProblem(message, """{"title": "Q", "text": "T", "chapter": "my_pack:chapter_1", "when_locked": "gray"}""")
+        assertProblem(message, """{"title": "Q", "text": "T", "chapter": "my_pack:chapter_1", "when_locked": 5}""")
     }
 
     @Test

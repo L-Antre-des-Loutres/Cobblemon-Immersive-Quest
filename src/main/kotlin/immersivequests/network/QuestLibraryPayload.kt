@@ -22,8 +22,8 @@ data class QuestLibraryPayload(val library: QuestLibrary) : CustomPacketPayload 
             ResourceLocation.STREAM_CODEC, Chapter::id,
             ComponentSerialization.STREAM_CODEC, Chapter::title,
             ByteBufCodecs.VAR_INT, Chapter::order,
-            ::Chapter,
-        )
+            ByteBufCodecs.BOOL, Chapter::locked,
+        ) { id, title, order, locked -> Chapter(id, title, order, locked = locked) }
 
         private val QUEST: StreamCodec<RegistryFriendlyByteBuf, Quest> = StreamCodec.composite(
             ResourceLocation.STREAM_CODEC, Quest::id,
@@ -31,8 +31,8 @@ data class QuestLibraryPayload(val library: QuestLibrary) : CustomPacketPayload 
             ComponentSerialization.STREAM_CODEC, Quest::text,
             ResourceLocation.STREAM_CODEC, Quest::chapter,
             ByteBufCodecs.VAR_INT, Quest::order,
-            ::Quest,
-        )
+            ByteBufCodecs.BOOL, Quest::locked,
+        ) { id, title, text, chapter, order, locked -> Quest(id, title, text, chapter, order, locked = locked) }
 
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, QuestLibraryPayload> = StreamCodec.composite(
             CHAPTER.apply(ByteBufCodecs.list()), { it.library.chapters },

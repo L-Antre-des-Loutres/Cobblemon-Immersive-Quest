@@ -26,6 +26,7 @@ class QuestLibraryPayloadTest {
             Component.literal("Talk to the professor."),
             chapter.id,
             -1,
+            locked = true,
         )
         val sent = QuestLibrary(listOf(chapter), listOf(quest), emptyList())
 

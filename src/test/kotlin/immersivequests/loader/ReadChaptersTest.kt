@@ -1,6 +1,7 @@
 package immersivequests.loader
 
 import immersivequests.TestMinecraft
+import immersivequests.model.WhenLocked
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -23,6 +24,12 @@ class ReadChaptersTest {
     @Test
     fun `order defaults to zero`() {
         assertEquals(0, read("a" to """{"title": "A"}""").chapters.single().order)
+    }
+
+    @Test
+    fun `reads how it appears when locked`() {
+        assertEquals(WhenLocked.HIDDEN, read("a" to """{"title": "A"}""").chapters.single().whenLocked)
+        assertEquals(WhenLocked.UNKNOWN, read("a" to """{"title": "A", "when_locked": "unknown"}""").chapters.single().whenLocked)
     }
 
     @Test

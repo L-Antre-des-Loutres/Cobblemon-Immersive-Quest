@@ -41,7 +41,7 @@ class QuestInterfaceScreen(
     override fun init() {
         rows.clear()
         library.chapters.forEachIndexed { index, entry ->
-            addRow(CHAPTERS, index, library.chapters.size, chapterScroll, entry.title, entry == chapter) {
+            addRow(CHAPTERS, index, library.chapters.size, chapterScroll, entry.title, entry == chapter, entry.locked) {
                 chapter = entry
                 quest = library.questsIn(entry.id).firstOrNull()
                 questScroll = 0
@@ -50,7 +50,7 @@ class QuestInterfaceScreen(
         }
 
         quests.forEachIndexed { index, entry ->
-            addRow(QUESTS, index, quests.size, questScroll, entry.title, entry == quest, entry.id in completed) {
+            addRow(QUESTS, index, quests.size, questScroll, entry.title, entry == quest, entry.locked, entry.id in completed) {
                 quest = entry
                 textScroll = 0
             }
@@ -64,6 +64,7 @@ class QuestInterfaceScreen(
         scroll: Int,
         title: Component,
         selected: Boolean,
+        locked: Boolean,
         completed: Boolean = false,
         select: () -> Unit,
     ) {
@@ -72,6 +73,7 @@ class QuestInterfaceScreen(
             select()
             rebuildWidgets()
         }
+        row.active = !locked
         // Rows scrolled out of their column or behind an arrow are neither drawn nor clickable
         val first = if (scroll > 0) QuestRow.HEIGHT else 0
         val last = if (continuesBelow(count, scroll)) LAST_ROW - QuestRow.HEIGHT else LAST_ROW

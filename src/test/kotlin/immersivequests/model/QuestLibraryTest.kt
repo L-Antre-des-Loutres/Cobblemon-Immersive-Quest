@@ -1,0 +1,115 @@
+package immersivequests.model
+
+import immersivequests.TestMinecraft
+import net.minecraft.network.chat.Component
+import net.minecraft.resources.ResourceLocation
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Test
+
+class QuestLibraryTest {
+    @Test
+    fun `new player can only start the first quest`() {
+        val library = library(
+            listOf(chapter("one"), chapter("two")),
+            listOf(quest("a", "one"), quest("b", "one"), quest("c", "two")),
+        )
+
+        assertEquals(listOf("one"), chapters(library))
+        assertEquals(listOf("a"), quests(library))
+    }
+
+    @Test
+    fun `completing a quest unlocks the next one`() {
+        val library = library(listOf(chapter("one")), listOf(quest("a", "one"), quest("b", "one"), quest("c", "one")))
+
+        assertEquals(listOf("a", "b"), quests(library, "a"))
+    }
+
+    @Test
+    fun `completing a chapter unlocks the next one`() {
+        val library = library(
+            listOf(chapter("one"), chapter("two")),
+            listOf(quest("a", "one"), quest("b", "one"), quest("c", "two"), quest("d", "two")),
+        )
+
+        assertEquals(listOf("one"), chapters(library, "a"))
+        assertEquals(listOf("one", "two"), chapters(library, "a", "b"))
+        assertEquals(listOf("a", "b", "c"), quests(library, "a", "b"))
+    }
+
+    @Test
+    fun `locked chapter without quests does not unlock the next one`() {
+        val library = library(listOf(chapter("one"), chapter("empty"), chapter("three")), listOf(quest("a", "one")))
+
+        assertEquals(listOf("one"), chapters(library))
+        assertEquals(listOf("one", "empty", "three"), chapters(library, "a"))
+    }
+
+    @Test
+    fun `locked quest can show its title but not its story`() {
+        val library = library(listOf(chapter("one")), listOf(quest("a", "one"), quest("b", "one", WhenLocked.TITLE)))
+
+        val (first, locked) = library.visibleTo(emptySet()).quests
+        assertFalse(first.locked)
+        assertTrue(locked.locked)
+        assertEquals("b", locked.title.string)
+        assertEquals("", locked.text.string)
+    }
+
+    @Test
+    fun `unknown chapters and quests reveal nothing`() {
+        val library = library(
+            listOf(chapter("one"), chapter("secret", WhenLocked.UNKNOWN)),
+            listOf(quest("a", "one"), quest("surprise", "one", WhenLocked.UNKNOWN), quest("c", "secret", WhenLocked.TITLE)),
+        )
+
+        val visible = library.visibleTo(emptySet())
+
+        val chapter = visible.chapters.last()
+        assertTrue(chapter.locked)
+        assertEquals("???", chapter.title.string)
+        val quest = visible.quests.last()
+        assertTrue(quest.locked)
+        assertEquals("???", quest.title.string)
+        assertFalse("secret" in visible.chapters.toString())
+        assertFalse("surprise" in visible.quests.toString())
+        // Quests of a locked chapter are never sent
+        assertEquals(2, visible.quests.size)
+    }
+
+    @Test
+    fun `completed quests stay visible when one is added before them`() {
+        val library = library(
+            listOf(chapter("one"), chapter("two")),
+            listOf(quest("new", "one"), quest("newer", "one"), quest("a", "one"), quest("b", "two"), quest("c", "two")),
+        )
+
+        assertEquals(listOf("one", "two"), chapters(library, "a", "b"))
+        assertEquals(listOf("new", "a", "b", "c"), quests(library, "a", "b"))
+    }
+
+    private fun chapters(library: QuestLibrary, vararg completed: String) =
+        library.visibleTo(completed.map(::id).toSet()).chapters.map { it.id.path }
+
+    private fun quests(library: QuestLibrary, vararg completed: String) =
+        library.visibleTo(completed.map(::id).toSet()).quests.map { it.id.path }
+
+    private fun library(chapters: List<Chapter>, quests: List<Quest>) = QuestLibrary(chapters, quests, emptyList())
+
+    private fun chapter(name: String, whenLocked: WhenLocked = WhenLocked.HIDDEN) =
+        Chapter(id(name), Component.literal(name), 0, whenLocked)
+
+    private fun quest(name: String, chapter: String, whenLocked: WhenLocked = WhenLocked.HIDDEN) =
+        Quest(id(name), Component.literal(name), Component.literal("Story"), id(chapter), 0, whenLocked)
+
+    private fun id(path: String) = ResourceLocation.fromNamespaceAndPath("my_pack", path)
+
+    companion object {
+        @JvmStatic
+        @BeforeAll
+        fun startMinecraft() = TestMinecraft.start()
+    }
+}
