@@ -134,6 +134,27 @@ class QuestLibraryTest {
         assertFalse(library.isAvailable(id("side"), setOf(id("side"))))
     }
 
+    @Test
+    fun `player receives accepted side quests, then completed ones, newest first`() {
+        val library = library(
+            listOf(chapter("one")),
+            listOf(quest("s1", null), quest("s2", null), quest("s3", null), quest("s4", null), quest("a", "one"), quest("b", "one")),
+        )
+
+        // Completed quests also include the story, and quests whose datapack was removed
+        val sent = library.sentTo(ids("s3", "removed", "s1"), ids("s2", "a", "s4"))
+
+        assertEquals(listOf("s1", "s3", "s4", "s2"), sent.sideQuests.map { it.id.path })
+        assertEquals(listOf("a", "b"), sent.story.map { it.id.path })
+    }
+
+    @Test
+    fun `undiscovered side quests are never sent`() {
+        val library = library(listOf(chapter("one")), listOf(quest("secret", null), quest("a", "one")))
+
+        assertFalse("secret" in library.sentTo(emptySet(), emptySet()).quests.toString())
+    }
+
     private fun activeQuest(library: QuestLibrary, vararg completed: String): String? {
         val ids = completed.map(::id).toSet()
         return library.visibleTo(ids).activeQuest(ids)?.id?.path
@@ -152,6 +173,8 @@ class QuestLibraryTest {
 
     private fun quest(name: String, chapter: String?, whenLocked: WhenLocked = WhenLocked.HIDDEN) =
         Quest(id(name), Component.literal(name), Component.literal("Story"), chapter?.let(::id), 0, whenLocked)
+
+    private fun ids(vararg paths: String) = paths.map(::id).toSet()
 
     private fun id(path: String) = ResourceLocation.fromNamespaceAndPath("my_pack", path)
 

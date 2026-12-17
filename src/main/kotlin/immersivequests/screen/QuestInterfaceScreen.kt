@@ -24,7 +24,7 @@ class QuestInterfaceScreen(
     private var tab = Tab.STORY
 
     // Opens on the active quest, or on the last one when the story is finished
-    private var quest = library.activeQuest(completed) ?: library.quests.lastOrNull()
+    private var quest = library.activeQuest(completed) ?: library.story.lastOrNull()
     private var chapter = library.chapters.find { it.id == quest?.chapter } ?: library.chapters.firstOrNull()
     private val quests get() = chapter?.let { library.questsIn(it.id) }.orEmpty()
 

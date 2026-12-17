@@ -37,11 +37,12 @@ object ImmersiveQuestsFabric : ModInitializer {
         ImmersiveQuests.LOGGER.info("Cobblemon Immersive Quests loaded")
     }
 
-    /** Sends what the player has completed and unlocked, never what is still secret. */
+    /** Sends what the player has unlocked, accepted and completed, never what is still secret. */
     private fun sendQuests(player: ServerPlayer) {
+        val progress = QuestProgress.of(player.server)
         // A copy, because in single player the interface would share the set the server changes
-        val completed = QuestProgress.of(player.server).completedBy(player.uuid).toSet()
-        send(player, QuestLibraryPayload(QuestManager.library.visibleTo(completed)))
+        val completed = progress.completedBy(player.uuid).toSet()
+        send(player, QuestLibraryPayload(QuestManager.library.sentTo(progress.acceptedBy(player.uuid), completed)))
         send(player, QuestProgressPayload(completed))
     }
 

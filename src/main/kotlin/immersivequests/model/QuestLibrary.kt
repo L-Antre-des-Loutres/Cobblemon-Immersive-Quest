@@ -77,6 +77,13 @@ class QuestLibrary(
         return QuestLibrary(visibleChapters, visibleQuests, emptyList())
     }
 
+    /** What a player can know about: their part of the story, then the side quests they accepted and those they completed, newest first. */
+    fun sentTo(accepted: Set<ResourceLocation>, completed: Set<ResourceLocation>): QuestLibrary {
+        val story = visibleTo(completed)
+        val side = (accepted.reversed() + completed.reversed()).mapNotNull { id -> sideQuests.find { it.id == id } }
+        return QuestLibrary(story.chapters, story.quests + side, emptyList())
+    }
+
     fun severalStoriesWarning(): MutableComponent? {
         val packs = chapters.map { it.id.namespace }.distinct().sorted()
         if (packs.size < 2) return null
