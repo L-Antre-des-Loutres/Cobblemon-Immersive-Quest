@@ -36,6 +36,8 @@ class QuestInterfaceScreen(
     private var chapterScroll = scrollTo(library.chapters.indexOf(chapter), library.chapters.size)
     private var questScroll = scrollTo(quests.indexOf(quest), quests.size)
     private var textScroll = 0
+    private var sideScroll = 0
+    private var sideTextScroll = 0
 
     // Drawn by render, so they can fade in
     private val buttons = mutableListOf<AbstractButton>()
@@ -82,8 +84,9 @@ class QuestInterfaceScreen(
     private fun addSideRows() {
         val sideQuests = library.sideQuests
         sideQuests.forEachIndexed { index, entry ->
-            addRow(CHAPTERS, index, sideQuests.size, 0, entry.title, entry == sideQuest, entry.locked, entry.id in completed) {
+            addRow(CHAPTERS, index, sideQuests.size, sideScroll, entry.title, entry == sideQuest, entry.locked, entry.id in completed) {
                 sideQuest = entry
+                sideTextScroll = 0
             }
         }
     }
@@ -116,23 +119,29 @@ class QuestInterfaceScreen(
     private fun continuesBelow(count: Int, scroll: Int) = (count - 1) * QuestRow.HEIGHT - scroll > LAST_ROW
 
     override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
-        if (!inColumns(mouseY) || tab == Tab.SIDE) return false
+        if (!inColumns(mouseY)) return false
         val x = mouseX - left
         // One step per wheel notch, also for touchpads that send small amounts
         val direction = -scrollY.sign.toInt()
-        // The last line can scroll up to the top of its column, below the arrow
         when {
-            CHAPTERS.contains(x) ->
-                chapterScroll = (chapterScroll + direction * QuestRow.HEIGHT).coerceIn(0, maxOf(0, library.chapters.size - 2) * QuestRow.HEIGHT)
-            QUESTS.contains(x) ->
-                questScroll = (questScroll + direction * QuestRow.HEIGHT).coerceIn(0, maxOf(0, quests.size - 2) * QuestRow.HEIGHT)
-            tab.details.contains(x) ->
-                textScroll = (textScroll + direction * TEXT_STEP).coerceIn(0, maxOf(0, detailsHeight() - font.lineHeight))
+            tab == Tab.SIDE && CHAPTERS.contains(x) -> sideScroll = scrollList(sideScroll, direction, library.sideQuests.size)
+            tab == Tab.SIDE && tab.details.contains(x) -> sideTextScroll = scrollText(sideTextScroll, direction)
+            tab == Tab.SIDE -> return false
+            CHAPTERS.contains(x) -> chapterScroll = scrollList(chapterScroll, direction, library.chapters.size)
+            QUESTS.contains(x) -> questScroll = scrollList(questScroll, direction, quests.size)
+            tab.details.contains(x) -> textScroll = scrollText(textScroll, direction)
             else -> return false
         }
         rebuildWidgets()
         return true
     }
+
+    // The last line can scroll up to the top of its column, below the arrow
+    private fun scrollList(scroll: Int, direction: Int, count: Int) =
+        (scroll + direction * QuestRow.HEIGHT).coerceIn(0, maxOf(0, count - 2) * QuestRow.HEIGHT)
+
+    private fun scrollText(scroll: Int, direction: Int) =
+        (scroll + direction * TEXT_STEP).coerceIn(0, maxOf(0, detailsHeight() - font.lineHeight))
 
     override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int) =
         isOpen() && super.mouseClicked(mouseX, mouseY, button)
@@ -191,6 +200,8 @@ class QuestInterfaceScreen(
             if (tab == Tab.STORY) {
                 graphics.scrollArrows(CHAPTERS, library.chapters.size, chapterScroll)
                 graphics.scrollArrows(QUESTS, quests.size, questScroll)
+            } else {
+                graphics.scrollArrows(CHAPTERS, library.sideQuests.size, sideScroll)
             }
 
             graphics.drawCenteredString(font, title, width / 2, top + TITLE_Y, TEXT)
@@ -223,7 +234,7 @@ class QuestInterfaceScreen(
             return
         }
 
-        val scroll = if (tab == Tab.STORY) textScroll else 0
+        val scroll = if (tab == Tab.STORY) textScroll else sideTextScroll
         // Starts at the top of the icon, which is higher than the title
         graphics.enableScissor(x, y - ICON_RISE, x + textWidth, top + COLUMN_TOP + COLUMN_HEIGHT - PADDING)
         val title = shown.title.copy().withStyle { it.withBold(true) }
@@ -235,7 +246,7 @@ class QuestInterfaceScreen(
     }
 
     private fun detailsHeight(): Int {
-        val shown = quest ?: return 0
+        val shown = shown ?: return 0
         val title = shown.title.copy().withStyle { it.withBold(true) }
         return font.wordWrapHeight(title, titleWidth) + PADDING + font.wordWrapHeight(shown.text, textWidth)
     }
