@@ -23,18 +23,19 @@ class QuestLibrary(
 
     /**
      * Only what this pack adds, with the chapters of other packs it adds quests to. Null means every pack or chapter.
-     * Side quests are only left out when a chapter is chosen.
+     * [SIDE_QUESTS] as the chapter gives only the side quests; any other chapter leaves them out.
      * Keeps every problem of the pack, because a file that did not load may belong to any chapter.
      */
     fun from(pack: String?, chapter: String? = null): QuestLibrary {
         val packQuests = quests.filter { pack == null || it.id.namespace == pack }
+        val onlySide = chapter == SIDE_QUESTS
         val packChapters = chapters.filter { candidate ->
-            (pack == null || candidate.id.namespace == pack || packQuests.any { it.chapter == candidate.id }) &&
+            !onlySide && (pack == null || candidate.id.namespace == pack || packQuests.any { it.chapter == candidate.id }) &&
                 (chapter == null || candidate.id.path == chapter)
         }
         return QuestLibrary(
             packChapters,
-            packQuests.filter { quest -> if (quest.chapter == null) chapter == null else packChapters.any { it.id == quest.chapter } },
+            packQuests.filter { quest -> if (quest.chapter == null) chapter == null || onlySide else packChapters.any { it.id == quest.chapter } },
             problems.filter { pack == null || it.file.namespace == pack },
         )
     }
@@ -81,5 +82,10 @@ class QuestLibrary(
         if (packs.size < 2) return null
 
         return ImmersiveQuests.message("warning.several_stories", packs.joinToString())
+    }
+
+    companion object {
+        /** Chosen in place of a chapter, to get the side quests. */
+        const val SIDE_QUESTS = "side_quests"
     }
 }

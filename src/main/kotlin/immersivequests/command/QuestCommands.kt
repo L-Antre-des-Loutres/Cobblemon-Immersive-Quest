@@ -13,6 +13,7 @@ import immersivequests.loader.QuestManager
 import immersivequests.model.Chapter
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
+import immersivequests.model.QuestLibrary.Companion.SIDE_QUESTS
 import immersivequests.storage.QuestProgress
 import net.minecraft.ChatFormatting
 import net.minecraft.commands.CommandSourceStack
@@ -33,8 +34,9 @@ object QuestCommands {
     private const val FORCE = "force"
     private const val ALL = "all"
 
-    // "all" is read as a quest ID, so that it can be suggested first and the quests in order
+    // These are read as quest IDs, so that they can be suggested first and the quests in order
     private val ALL_ID = ResourceLocation.withDefaultNamespace(ALL)
+    private val SIDE_QUESTS_ID = ResourceLocation.withDefaultNamespace(SIDE_QUESTS)
 
     fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
         dispatcher.register(
@@ -57,7 +59,7 @@ object QuestCommands {
                             .then(packAndChapter(::progress))
                     )
                 )
-                .then(Commands.literal("reset").then(playerArgument().then(questArgument().executes(::reset))))
+                .then(Commands.literal("reset").then(playerArgument().then(questArgument(withSideQuests = true).executes(::reset))))
         )
     }
 
@@ -83,27 +85,34 @@ object QuestCommands {
     // Also finds players who are offline
     private fun playerArgument() = Commands.argument(PLAYER, GameProfileArgument.gameProfile())
 
-    private fun questArgument() = Commands.argument(QUEST, ResourceLocationArgument.id())
-        .suggests { _, builder -> CompletableFuture.completedFuture(suggestQuests(QuestManager.library, builder)) }
+    private fun questArgument(withSideQuests: Boolean = false) = Commands.argument(QUEST, ResourceLocationArgument.id())
+        .suggests { _, builder -> CompletableFuture.completedFuture(suggestQuests(QuestManager.library, builder, withSideQuests)) }
 
     /** "all", then every datapack. */
     internal fun suggestPacks(library: QuestLibrary, builder: SuggestionsBuilder): Suggestions =
         suggestNames(library.packs, builder)
 
-    /** "all", then the chapters of this pack in the order of the story. */
-    internal fun suggestChapters(library: QuestLibrary, pack: String?, builder: SuggestionsBuilder): Suggestions =
-        suggestNames(library.from(pack).chapters.map { it.id.path }, builder)
+    /** "all", then "side_quests" if this pack has any, then its chapters in the order of the story. */
+    internal fun suggestChapters(library: QuestLibrary, pack: String?, builder: SuggestionsBuilder): Suggestions {
+        val selected = library.from(pack)
+        val sideQuests = if (selected.sideQuests.isEmpty()) emptyList() else listOf(SIDE_QUESTS)
+        return suggestNames(sideQuests + selected.chapters.map { it.id.path }, builder)
+    }
 
     private fun suggestNames(names: List<String>, builder: SuggestionsBuilder): Suggestions {
         val texts = (listOf(ALL) + names).distinct()
         return inOrder(builder, texts.filter { SharedSuggestionProvider.matchesSubStr(builder.remainingLowerCase, it) })
     }
 
-    /** "all", then the quests in the order of the story, then the side quests. */
-    internal fun suggestQuests(library: QuestLibrary, builder: SuggestionsBuilder): Suggestions {
+    /**
+     * "all", then the quests in the order of the story, then each side quest.
+     * [withSideQuests] adds "side_quests" after "all", for every side quest at once.
+     */
+    internal fun suggestQuests(library: QuestLibrary, builder: SuggestionsBuilder, withSideQuests: Boolean = false): Suggestions {
         val typed = builder.remainingLowerCase
         return inOrder(builder, buildList {
             if (ALL.startsWith(typed)) add(ALL)
+            if (withSideQuests && library.sideQuests.isNotEmpty() && SIDE_QUESTS.startsWith(typed)) add(SIDE_QUESTS)
             SharedSuggestionProvider.filterResources(library.storyThenSide, typed, { it.id }) { add(it.id.toString()) }
         })
     }
@@ -130,6 +139,10 @@ object QuestCommands {
     internal fun selectionRefusal(library: QuestLibrary, pack: String?, chapter: String?): Component? = when {
         library.packs.isEmpty() -> ImmersiveQuests.message("list.empty")
         pack != null && pack !in library.packs -> ImmersiveQuests.message("list.unknown_pack", pack)
+        chapter == SIDE_QUESTS ->
+            if (library.from(pack, chapter).sideQuests.isNotEmpty()) null
+            else if (pack == null) ImmersiveQuests.message("list.no_side_quests_anywhere")
+            else ImmersiveQuests.message("list.no_side_quests", pack)
         chapter != null && library.from(pack, chapter).chapters.isEmpty() ->
             if (pack == null) ImmersiveQuests.message("list.unknown_chapter_anywhere", chapter)
             else ImmersiveQuests.message("list.unknown_chapter", pack, chapter)
@@ -226,6 +239,13 @@ object QuestCommands {
             }
         }
 
+        if (id == SIDE_QUESTS_ID) {
+            val sideQuests = QuestManager.library.sideQuests.map { it.id }.toSet()
+            return changeProgress(context, { ImmersiveQuests.message("progress.reset_side_quests", it) }) { player, progress ->
+                if (progress.reset(player.id, sideQuests)) null else ImmersiveQuests.message("progress.no_side_quests", player.name)
+            }
+        }
+
         // Also works for a completed quest that is no longer in a datapack
         val title = QuestManager.library.quests.find { it.id == id }?.title ?: Component.literal(id.toString())
         return changeProgress(context, { ImmersiveQuests.message("progress.reset_quest", it, title) }) { player, progress ->
@@ -256,7 +276,7 @@ object QuestCommands {
         library.severalStoriesWarning()?.let { add(it.withStyle(ChatFormatting.YELLOW)) }
     }
 
-    /** How many quests are completed in each chapter, or the state of each quest if one chapter was chosen. */
+    /** How many quests are completed in each chapter, or the state of each quest if one chapter or the side quests were chosen. */
     internal fun describeProgress(
         player: String,
         completed: Set<ResourceLocation>,
@@ -265,27 +285,15 @@ object QuestCommands {
         chapter: String? = null,
     ): List<Component> = buildList {
         val selected = library.from(pack, chapter)
-        val unlocked = library.visibleTo(completed).quests.filter { !it.locked }.map { it.id }.toSet()
+        val unlocked = (library.visibleTo(completed).quests.filter { !it.locked } + library.sideQuests).map { it.id }.toSet()
         fun count(quests: List<Quest>) = quests.count { it.id in completed }
-        fun addCount(name: MutableComponent, quests: List<Quest>) {
+        fun addQuests(name: MutableComponent, quests: List<Quest>) {
             // Gray in the summary, so the numbers stand out
             if (chapter == null) name.withStyle(ChatFormatting.GRAY)
             val numbers = Component.literal("${count(quests)}/${quests.size}")
             if (quests.isNotEmpty() && count(quests) == quests.size) numbers.withStyle(ChatFormatting.GREEN)
             add(Component.empty().append(name.append(": ")).append(numbers))
-        }
 
-        if (chapter == null) {
-            // A chapter without quests cannot be completed, so it is not counted
-            val chapters = selected.chapters.map { selected.questsIn(it.id) }.filter { it.isNotEmpty() }
-            val done = chapters.count { quests -> count(quests) == quests.size }
-            add(ImmersiveQuests.message("progress.heading", player, done, chapters.size))
-        } else {
-            add(ImmersiveQuests.message("progress.chapter_heading", player))
-        }
-        selected.chapters.forEach {
-            val quests = selected.questsIn(it.id)
-            addCount(describe(it), quests)
             if (chapter != null) quests.forEach { quest ->
                 val (state, color) = when (quest.id) {
                     in completed -> "completed" to ChatFormatting.GREEN
@@ -296,7 +304,16 @@ object QuestCommands {
             }
         }
 
-        if (selected.sideQuests.isNotEmpty()) addCount(ImmersiveQuests.message("list.side_quests"), selected.sideQuests)
+        if (chapter == null) {
+            // A chapter without quests cannot be completed, so it is not counted
+            val chapters = selected.chapters.map { selected.questsIn(it.id) }.filter { it.isNotEmpty() }
+            val done = chapters.count { quests -> count(quests) == quests.size }
+            add(ImmersiveQuests.message("progress.heading", player, done, chapters.size))
+        } else {
+            add(ImmersiveQuests.message("progress.chapter_heading", player))
+        }
+        selected.chapters.forEach { addQuests(describe(it), selected.questsIn(it.id)) }
+        if (selected.sideQuests.isNotEmpty()) addQuests(ImmersiveQuests.message("list.side_quests"), selected.sideQuests)
 
         // The chapter of a quest that is not loaded is unknown
         if (chapter != null) return@buildList

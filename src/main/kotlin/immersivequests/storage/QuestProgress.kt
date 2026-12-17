@@ -39,10 +39,13 @@ class QuestProgress : SavedData() {
     }
 
     /** Returns false if the player had not completed it. */
-    fun reset(player: UUID, quest: ResourceLocation): Boolean {
-        val quests = completed[player] ?: return false
-        val removed = quests.remove(quest)
-        if (quests.isEmpty()) completed.remove(player)
+    fun reset(player: UUID, quest: ResourceLocation): Boolean = reset(player, setOf(quest))
+
+    /** Returns false if the player had not completed any of them. */
+    fun reset(player: UUID, quests: Set<ResourceLocation>): Boolean {
+        val remaining = completed[player] ?: return false
+        val removed = remaining.removeAll(quests)
+        if (remaining.isEmpty()) completed.remove(player)
         if (removed) changed(player)
         return removed
     }

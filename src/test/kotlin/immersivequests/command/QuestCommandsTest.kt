@@ -252,6 +252,31 @@ class QuestCommandsTest {
 
         assertEquals(listOf("Progress of Red: 0/1 chapters", "First (my_pack:chapter_1): 0/1", "Side quests: 1/2"), progress())
         assertFalse(progress("chapter_1").any { it.startsWith("Side quests") })
+        assertEquals(
+            listOf("Progress of Red:", "Side quests: 1/2", "- Lost (my_pack:lost): completed", "- Found (my_pack:found): available"),
+            progress("side_quests"),
+        )
+    }
+
+    @Test
+    fun `side quests can be chosen like a chapter`() {
+        val library = QuestLibrary(
+            listOf(chapter("chapter_1", "First"), chapter("chapter_1", "Other", pack = "other_pack")),
+            listOf(quest("lost", "Lost", chapter = null), quest("story", "Story", "chapter_1")),
+            emptyList(),
+        )
+        fun suggestions(pack: String?) =
+            QuestCommands.suggestChapters(library, pack, SuggestionsBuilder("list x ", "list x ".length)).list.map { it.text }
+
+        assertEquals(listOf("all", "side_quests", "chapter_1"), suggestions("my_pack"))
+        assertEquals(listOf("all", "chapter_1"), suggestions("other_pack"))
+        assertNull(QuestCommands.selectionRefusal(library, "my_pack", "side_quests"))
+        assertEquals(
+            "No side quests found in datapack \"other_pack\".",
+            QuestCommands.selectionRefusal(library, "other_pack", "side_quests")?.string,
+        )
+        val listed = QuestCommands.describe(library, "my_pack", "side_quests").map { it.string }.filterNot { it.startsWith("Warning") }
+        assertEquals(listOf("Side quests", "- Lost (my_pack:lost)"), listed)
     }
 
     @Test
@@ -261,9 +286,11 @@ class QuestCommandsTest {
             listOf(quest("a_side", "Side", chapter = null), quest("story", "Story", "chapter_1")),
             emptyList(),
         )
-        val suggestions = QuestCommands.suggestQuests(library, SuggestionsBuilder("reset ", "reset ".length)).list.map { it.text }
+        fun suggestions(withSideQuests: Boolean) =
+            QuestCommands.suggestQuests(library, SuggestionsBuilder("reset ", "reset ".length), withSideQuests).list.map { it.text }
 
-        assertEquals(listOf("all", "my_pack:story", "my_pack:a_side"), suggestions)
+        assertEquals(listOf("all", "my_pack:story", "my_pack:a_side"), suggestions(withSideQuests = false))
+        assertEquals(listOf("all", "side_quests", "my_pack:story", "my_pack:a_side"), suggestions(withSideQuests = true))
     }
 
     @Test

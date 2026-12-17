@@ -53,6 +53,15 @@ class QuestProgressTest {
     }
 
     @Test
+    fun `resetting several quests keeps the others`() {
+        progress.complete(player, listOf(id("first"), id("second"), id("third")))
+
+        assertTrue(progress.reset(player, setOf(id("first"), id("second"), id("never_completed"))))
+        assertFalse(progress.reset(player, setOf(id("first"), id("second"))))
+        assertEquals(setOf(id("third")), progress.completedBy(player))
+    }
+
+    @Test
     fun `resetting one quest keeps the others`() {
         progress.complete(player, listOf(id("first"), id("second")))
 
