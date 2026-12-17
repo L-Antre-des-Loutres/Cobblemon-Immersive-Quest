@@ -64,7 +64,8 @@ class QuestInterfaceScreen(
 
     private fun addStoryRows() {
         library.chapters.forEachIndexed { index, entry ->
-            addRow(CHAPTERS, index, library.chapters.size, chapterScroll, entry.title, entry == chapter, entry.locked) {
+            val done = library.isChapterCompleted(entry.id, completed)
+            addRow(CHAPTERS, index, library.chapters.size, chapterScroll, entry.title, entry == chapter, entry.locked, done) {
                 chapter = entry
                 quest = library.activeQuestIn(entry.id, completed) ?: quests.firstOrNull()
                 questScroll = scrollTo(quests.indexOf(quest), quests.size)

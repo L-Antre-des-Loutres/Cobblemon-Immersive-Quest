@@ -49,6 +49,10 @@ class QuestLibrary(
     fun activeQuestIn(chapter: ResourceLocation, completed: Set<ResourceLocation>): Quest? =
         questsIn(chapter).find { !it.locked && it.id !in completed }
 
+    /** A chapter without quests cannot be completed. */
+    fun isChapterCompleted(chapter: ResourceLocation, completed: Set<ResourceLocation>): Boolean =
+        questsIn(chapter).let { quests -> quests.isNotEmpty() && quests.all { it.id in completed } }
+
     /** Unlocked for a player who completed these quests, and not completed yet. Side quests are always unlocked. */
     fun isAvailable(quest: ResourceLocation, completed: Set<ResourceLocation>): Boolean =
         quest !in completed && (sideQuests + visibleTo(completed).quests).any { it.id == quest && !it.locked }

@@ -125,6 +125,20 @@ class QuestLibraryTest {
     }
 
     @Test
+    fun `chapter is completed once all its quests are`() {
+        val library = library(
+            listOf(chapter("one"), chapter("empty"), chapter("three", WhenLocked.TITLE)),
+            listOf(quest("a", "one"), quest("b", "one"), quest("c", "three")),
+        )
+
+        assertEquals(emptyList<String>(), completedChapters(library))
+        // The player does not receive every quest of a chapter in progress
+        assertEquals(emptyList<String>(), completedChapters(library, "a"))
+        assertEquals(listOf("one"), completedChapters(library, "a", "b"))
+        assertEquals(listOf("one", "three"), completedChapters(library, "a", "b", "c"))
+    }
+
+    @Test
     fun `side quests stay out of the story`() {
         val library = library(listOf(chapter("one")), listOf(quest("side", null), quest("a", "one"), quest("b", "one")))
 
@@ -158,6 +172,12 @@ class QuestLibraryTest {
     private fun activeQuest(library: QuestLibrary, vararg completed: String): String? {
         val ids = completed.map(::id).toSet()
         return library.visibleTo(ids).activeQuest(ids)?.id?.path
+    }
+
+    private fun completedChapters(library: QuestLibrary, vararg completed: String): List<String> {
+        val ids = completed.map(::id).toSet()
+        val visible = library.visibleTo(ids)
+        return visible.chapters.filter { visible.isChapterCompleted(it.id, ids) }.map { it.id.path }
     }
 
     private fun chapters(library: QuestLibrary, vararg completed: String) =
