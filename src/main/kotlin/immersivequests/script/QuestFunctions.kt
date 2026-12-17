@@ -37,7 +37,20 @@ object QuestFunctions {
         // Prefixed, because every mod shares the same list of player functions
         return mapOf(
             function("immersivequests_is_quest_completed") { quest, _ -> quest.id in progress().completedBy(player) },
-            function("immersivequests_is_quest_available") { quest, _ -> isAvailable(quest) },
+            // False until a side quest is accepted, and again once it is completed
+            function("immersivequests_is_quest_accepted") { quest, _ -> quest.id in progress().acceptedBy(player) },
+            // A side quest is available until it is accepted
+            function("immersivequests_is_quest_available") { quest, _ ->
+                isAvailable(quest) && quest.id !in progress().acceptedBy(player)
+            },
+            // Returns false if nothing changed
+            function("immersivequests_accept_quest") { quest, _ ->
+                if (quest.chapter == null) progress().accept(player, quest.id)
+                else {
+                    ImmersiveQuests.LOGGER.warn(ImmersiveQuests.message("script.story_quest", quest.id.toString()).string)
+                    false
+                }
+            },
             // A second parameter, true, also completes a locked quest. Returns false if nothing changed
             function("immersivequests_complete_quest") { quest, params ->
                 val force = params.contains(1) && params.get<MoValue>(1).asDouble() != 0.0

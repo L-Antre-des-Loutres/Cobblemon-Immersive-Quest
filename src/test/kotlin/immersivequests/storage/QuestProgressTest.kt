@@ -41,6 +41,50 @@ class QuestProgressTest {
     }
 
     @Test
+    fun `a quest is accepted only once and only by that player`() {
+        assertTrue(progress.accept(player, id("first")))
+        assertTrue(progress.isDirty)
+
+        assertFalse(progress.accept(player, id("first")))
+        assertEquals(setOf(id("first")), progress.acceptedBy(player))
+        assertTrue(progress.acceptedBy(otherPlayer).isEmpty())
+    }
+
+    @Test
+    fun `completed quest is no longer accepted`() {
+        progress.accept(player, id("first"))
+        progress.accept(player, id("second"))
+
+        assertTrue(progress.complete(player, id("first")))
+
+        assertEquals(setOf(id("second")), progress.acceptedBy(player))
+        assertFalse(progress.accept(player, id("first")))
+    }
+
+    @Test
+    fun `reset also clears accepted quests`() {
+        progress.accept(player, id("first"))
+        progress.accept(player, id("second"))
+
+        assertTrue(progress.reset(player, id("first")))
+        assertEquals(setOf(id("second")), progress.acceptedBy(player))
+        assertTrue(progress.reset(player))
+        assertTrue(progress.acceptedBy(player).isEmpty())
+    }
+
+    @Test
+    fun `progress saved before quests could be accepted still loads`() {
+        progress.complete(player, id("first"))
+        val saved = progress.save(CompoundTag(), RegistryAccess.EMPTY)
+        saved.getCompound("players").getCompound(player.toString()).remove("accepted")
+
+        val loaded = QuestProgress.load(saved)
+
+        assertEquals(setOf(id("first")), loaded.completedBy(player))
+        assertTrue(loaded.acceptedBy(player).isEmpty())
+    }
+
+    @Test
     fun `reset only clears that player`() {
         progress.complete(player, id("first"))
         progress.complete(otherPlayer, id("first"))
@@ -113,11 +157,14 @@ class QuestProgressTest {
         progress.complete(player, id("second"))
         progress.complete(player, id("first"))
         progress.complete(otherPlayer, id("lake/third"))
+        progress.accept(player, id("side_b"))
+        progress.accept(player, id("side_a"))
 
         val loaded = QuestProgress.load(progress.save(CompoundTag(), RegistryAccess.EMPTY))
 
         assertEquals(listOf(id("second"), id("first")), loaded.completedBy(player).toList())
         assertEquals(setOf(id("lake/third")), loaded.completedBy(otherPlayer))
+        assertEquals(listOf(id("side_b"), id("side_a")), loaded.acceptedBy(player).toList())
     }
 
     @Test

@@ -31,7 +31,7 @@ class QuestFunctionsTest {
     private val player = UUID.randomUUID()
     private val library = QuestLibrary(
         listOf(Chapter(id("one"), Component.literal("One"), 0)),
-        listOf(quest("first"), quest("second")),
+        listOf(quest("first"), quest("second"), quest("side").copy(chapter = null)),
         emptyList(),
     )
 
@@ -75,6 +75,29 @@ class QuestFunctionsTest {
 
         assertFalse(run("immersivequests_complete_quest('my_pack:first')"))
         assertTrue(logged.isEmpty())
+    }
+
+    @Test
+    fun `side quest goes from available to accepted to completed`() {
+        fun state() = listOf("available", "accepted", "completed").filter { run("immersivequests_is_quest_$it('my_pack:side')") }
+
+        assertEquals(listOf("available"), state())
+        assertTrue(run("immersivequests_accept_quest('my_pack:side')"))
+        assertEquals(listOf("accepted"), state())
+        assertFalse(run("immersivequests_accept_quest('my_pack:side')"))
+
+        assertTrue(run("immersivequests_complete_quest('my_pack:side')"))
+        assertEquals(listOf("completed"), state())
+        assertFalse(run("immersivequests_accept_quest('my_pack:side')"))
+        assertTrue(logged.isEmpty())
+    }
+
+    @Test
+    fun `story quest cannot be accepted`() {
+        assertFalse(run("immersivequests_accept_quest('my_pack:first')"))
+
+        assertTrue(progress.acceptedBy(player).isEmpty())
+        assertEquals(listOf("Dialogue script: \"my_pack:first\" was not accepted, because it is not a side quest."), logged)
     }
 
     @Test

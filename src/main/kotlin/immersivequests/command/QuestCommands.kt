@@ -235,7 +235,7 @@ object QuestCommands {
         val id = ResourceLocationArgument.getId(context, QUEST)
         if (id == ALL_ID) {
             return changeProgress(context, { ImmersiveQuests.message("progress.reset", it) }) { player, progress ->
-                if (progress.reset(player.id)) null else ImmersiveQuests.message("progress.empty", player.name)
+                if (progress.reset(player.id)) null else ImmersiveQuests.message("progress.no_progress", player.name)
             }
         }
 
@@ -246,10 +246,10 @@ object QuestCommands {
             }
         }
 
-        // Also works for a completed quest that is no longer in a datapack
+        // Also works for a quest that is no longer in a datapack
         val title = QuestManager.library.quests.find { it.id == id }?.title ?: Component.literal(id.toString())
         return changeProgress(context, { ImmersiveQuests.message("progress.reset_quest", it, title) }) { player, progress ->
-            if (progress.reset(player.id, id)) null else ImmersiveQuests.message("progress.not_completed", player.name, title)
+            if (progress.reset(player.id, id)) null else ImmersiveQuests.message("progress.no_quest_progress", player.name, title)
         }
     }
 

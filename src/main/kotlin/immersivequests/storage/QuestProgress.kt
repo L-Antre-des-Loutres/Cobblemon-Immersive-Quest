@@ -11,41 +11,61 @@ import net.minecraft.server.MinecraftServer
 import net.minecraft.world.level.saveddata.SavedData
 import java.util.UUID
 
-/** The quests each player has completed, saved in the world's `data` folder. */
+/** The quests each player has accepted and completed, saved in the world's `data` folder. */
 class QuestProgress : SavedData() {
-    private val completed = mutableMapOf<UUID, MutableSet<ResourceLocation>>()
+    private class PlayerQuests {
+        val accepted = mutableSetOf<ResourceLocation>()
+        val completed = mutableSetOf<ResourceLocation>()
+    }
+
+    private val players = mutableMapOf<UUID, PlayerQuests>()
 
     /** Called with the player whose progress changed, to tell their game about it. */
     var onChange: (UUID) -> Unit = {}
 
+    /** Not completed yet, in the order they were accepted. Can include quests that are no longer in a datapack. */
+    fun acceptedBy(player: UUID): Set<ResourceLocation> = players[player]?.accepted.orEmpty()
+
     /** In the order they were completed. Can include quests that are no longer in a datapack. */
-    fun completedBy(player: UUID): Set<ResourceLocation> = completed[player].orEmpty()
+    fun completedBy(player: UUID): Set<ResourceLocation> = players[player]?.completed.orEmpty()
+
+    /** Returns false if the player had already accepted or completed it. */
+    fun accept(player: UUID, quest: ResourceLocation): Boolean {
+        val quests = players.getOrPut(player, ::PlayerQuests)
+        val added = quest !in quests.completed && quests.accepted.add(quest)
+        if (added) changed(player)
+        return added
+    }
 
     /** Returns false if the player had already completed it. */
     fun complete(player: UUID, quest: ResourceLocation): Boolean = complete(player, listOf(quest))
 
     /** Returns false if the player had already completed all of them. */
     fun complete(player: UUID, quests: Collection<ResourceLocation>): Boolean {
-        val added = completed.getOrPut(player) { mutableSetOf() }.addAll(quests)
+        val playerQuests = players.getOrPut(player, ::PlayerQuests)
+        val added = playerQuests.completed.addAll(quests)
+        playerQuests.accepted.removeAll(quests.toSet())
         if (added) changed(player)
         return added
     }
 
     /** Returns false if the player had no progress. */
     fun reset(player: UUID): Boolean {
-        val removed = completed.remove(player) != null
+        val removed = players.remove(player) != null
         if (removed) changed(player)
         return removed
     }
 
-    /** Returns false if the player had not completed it. */
+    /** Returns false if the player had not accepted or completed it. */
     fun reset(player: UUID, quest: ResourceLocation): Boolean = reset(player, setOf(quest))
 
-    /** Returns false if the player had not completed any of them. */
+    /** Returns false if the player had not accepted or completed any of them. */
     fun reset(player: UUID, quests: Set<ResourceLocation>): Boolean {
-        val remaining = completed[player] ?: return false
-        val removed = remaining.removeAll(quests)
-        if (remaining.isEmpty()) completed.remove(player)
+        val remaining = players[player] ?: return false
+        val wasAccepted = remaining.accepted.removeAll(quests)
+        val wasCompleted = remaining.completed.removeAll(quests)
+        val removed = wasAccepted || wasCompleted
+        if (remaining.accepted.isEmpty() && remaining.completed.isEmpty()) players.remove(player)
         if (removed) changed(player)
         return removed
     }
@@ -56,17 +76,22 @@ class QuestProgress : SavedData() {
     }
 
     override fun save(tag: CompoundTag, registries: HolderLookup.Provider): CompoundTag {
-        val players = CompoundTag()
-        completed.forEach { (player, quests) ->
-            val ids = quests.mapTo(ListTag()) { StringTag.valueOf(it.toString()) }
-            players.put(player.toString(), CompoundTag().apply { put(COMPLETED, ids) })
+        val saved = CompoundTag()
+        players.forEach { (player, quests) ->
+            saved.put(player.toString(), CompoundTag().apply {
+                put(ACCEPTED, saveIds(quests.accepted))
+                put(COMPLETED, saveIds(quests.completed))
+            })
         }
-        tag.put(PLAYERS, players)
+        tag.put(PLAYERS, saved)
         return tag
     }
 
+    private fun saveIds(quests: Set<ResourceLocation>) = quests.mapTo(ListTag()) { StringTag.valueOf(it.toString()) }
+
     companion object {
         private const val PLAYERS = "players"
+        private const val ACCEPTED = "accepted"
         private const val COMPLETED = "completed"
 
         // No data fixer: those only update Minecraft's own files
@@ -78,12 +103,18 @@ class QuestProgress : SavedData() {
 
         // Skips damaged entries: if loading failed, Minecraft would start empty and overwrite everyone's progress
         internal fun load(tag: CompoundTag) = QuestProgress().apply {
-            val players = tag.getCompound(PLAYERS)
-            players.allKeys.forEach { key ->
+            val saved = tag.getCompound(PLAYERS)
+            saved.allKeys.forEach { key ->
                 val player = parsePlayer(key) ?: return@forEach
-                val ids = players.getCompound(key).getList(COMPLETED, Tag.TAG_STRING.toInt())
-                completed[player] = ids.mapNotNullTo(mutableSetOf()) { parseQuest(it.asString, key) }
+                players[player] = PlayerQuests().apply {
+                    loadIds(saved.getCompound(key), ACCEPTED, key, accepted)
+                    loadIds(saved.getCompound(key), COMPLETED, key, completed)
+                }
             }
+        }
+
+        private fun loadIds(saved: CompoundTag, list: String, player: String, quests: MutableSet<ResourceLocation>) {
+            saved.getList(list, Tag.TAG_STRING.toInt()).mapNotNullTo(quests) { parseQuest(it.asString, player) }
         }
 
         private fun parsePlayer(id: String): UUID? = try {
