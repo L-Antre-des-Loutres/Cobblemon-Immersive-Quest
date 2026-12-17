@@ -21,6 +21,7 @@ class QuestRow(
     title: Component,
     private val selected: Boolean,
     private val completed: Boolean,
+    private val checkmark: Boolean,
     private val select: () -> Unit,
 ) : AbstractButton(x, y, width, HEIGHT, title) {
     override fun onPress() = select()
@@ -33,7 +34,7 @@ class QuestRow(
         val font = Minecraft.getInstance().font
         val start = x + MARGIN
         val iconStart = x + width - MARGIN - QuestInterfaceScreen.ICON_WIDTH
-        val end = if (completed) iconStart - ICON_GAP else x + width - MARGIN
+        val end = if (checkmark) iconStart - ICON_GAP else x + width - MARGIN
         val color = when {
             !active -> QuestInterfaceScreen.LOCKED_TEXT
             completed -> QuestInterfaceScreen.COMPLETED_TEXT
@@ -43,7 +44,7 @@ class QuestRow(
         val title = if (color == QuestInterfaceScreen.TEXT) message else message.recolored(color)
         renderScrollingString(graphics, font, title, start + font.width(title) / 2, start, y, end, y + height, color)
 
-        if (completed) graphics.drawIcon(QuestInterfaceScreen.CHECKMARK, iconStart, y)
+        if (checkmark) graphics.drawIcon(QuestInterfaceScreen.CHECKMARK, iconStart, y)
     }
 
     private fun GuiGraphics.highlight(state: String) {

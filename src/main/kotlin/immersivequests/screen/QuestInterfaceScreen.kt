@@ -28,6 +28,10 @@ class QuestInterfaceScreen(
     private var chapter = library.chapters.find { it.id == quest?.chapter } ?: library.chapters.firstOrNull()
     private val quests get() = chapter?.let { library.questsIn(it.id) }.orEmpty()
 
+    // The server sends the newest accepted quest first
+    private var sideQuest = library.sideQuests.firstOrNull()
+    private val shown get() = if (tab == Tab.STORY) quest else sideQuest
+
     // How far each column is scrolled, in pixels
     private var chapterScroll = scrollTo(library.chapters.indexOf(chapter), library.chapters.size)
     private var questScroll = scrollTo(quests.indexOf(quest), quests.size)
@@ -53,9 +57,10 @@ class QuestInterfaceScreen(
                 rebuildWidgets()
             })
         }
-        // Side quests do not exist yet
-        if (tab == Tab.SIDE) return
+        if (tab == Tab.STORY) addStoryRows() else addSideRows()
+    }
 
+    private fun addStoryRows() {
         library.chapters.forEachIndexed { index, entry ->
             addRow(CHAPTERS, index, library.chapters.size, chapterScroll, entry.title, entry == chapter, entry.locked) {
                 chapter = entry
@@ -66,9 +71,19 @@ class QuestInterfaceScreen(
         }
 
         quests.forEachIndexed { index, entry ->
-            addRow(QUESTS, index, quests.size, questScroll, entry.title, entry == quest, entry.locked, entry.id in completed) {
+            val done = entry.id in completed
+            addRow(QUESTS, index, quests.size, questScroll, entry.title, entry == quest, entry.locked, done, checkmark = done) {
                 quest = entry
                 textScroll = 0
+            }
+        }
+    }
+
+    private fun addSideRows() {
+        val sideQuests = library.sideQuests
+        sideQuests.forEachIndexed { index, entry ->
+            addRow(CHAPTERS, index, sideQuests.size, 0, entry.title, entry == sideQuest, entry.locked, entry.id in completed) {
+                sideQuest = entry
             }
         }
     }
@@ -82,10 +97,11 @@ class QuestInterfaceScreen(
         selected: Boolean,
         locked: Boolean,
         completed: Boolean = false,
+        checkmark: Boolean = false,
         select: () -> Unit,
     ) {
         val y = index * QuestRow.HEIGHT - scroll
-        val row = QuestRow(left + column.x, top + COLUMN_TOP + y, column.width, column.list, title, selected, completed) {
+        val row = QuestRow(left + column.x, top + COLUMN_TOP + y, column.width, column.list, title, selected, completed, checkmark) {
             select()
             rebuildWidgets()
         }
@@ -200,20 +216,21 @@ class QuestInterfaceScreen(
     private fun renderDetails(graphics: GuiGraphics) {
         val x = left + tab.details.x + PADDING
         val y = top + COLUMN_TOP + PADDING
-        val shown = quest.takeIf { tab == Tab.STORY }
+        val shown = shown
         if (shown == null) {
             val message = ImmersiveQuests.message(if (tab == Tab.STORY) "interface.no_quests" else "interface.no_side_quests")
             graphics.drawWordWrap(font, message, x, y, textWidth, FADED_TEXT)
             return
         }
 
+        val scroll = if (tab == Tab.STORY) textScroll else 0
         // Starts at the top of the icon, which is higher than the title
         graphics.enableScissor(x, y - ICON_RISE, x + textWidth, top + COLUMN_TOP + COLUMN_HEIGHT - PADDING)
         val title = shown.title.copy().withStyle { it.withBold(true) }
         val titleHeight = font.wordWrapHeight(title, titleWidth)
-        graphics.drawWordWrap(font, title, x, y - textScroll, titleWidth, TEXT)
-        graphics.drawIcon(if (shown.id in completed) CHECKMARK else PENDING, x + textWidth - ICON_WIDTH, y - textScroll - ICON_RISE)
-        graphics.drawWordWrap(font, shown.text, x, y - textScroll + titleHeight + PADDING, textWidth, TEXT)
+        graphics.drawWordWrap(font, title, x, y - scroll, titleWidth, TEXT)
+        graphics.drawIcon(if (shown.id in completed) CHECKMARK else PENDING, x + textWidth - ICON_WIDTH, y - scroll - ICON_RISE)
+        graphics.drawWordWrap(font, shown.text, x, y - scroll + titleHeight + PADDING, textWidth, TEXT)
         graphics.disableScissor()
     }
 
