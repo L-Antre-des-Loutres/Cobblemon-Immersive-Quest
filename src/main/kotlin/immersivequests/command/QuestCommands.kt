@@ -3,6 +3,7 @@ package immersivequests.command
 import com.mojang.authlib.GameProfile
 import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.arguments.StringArgumentType
+import com.mojang.brigadier.builder.ArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.context.StringRange
 import com.mojang.brigadier.suggestion.Suggestion
@@ -19,6 +20,7 @@ import net.minecraft.ChatFormatting
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.commands.SharedSuggestionProvider
+import net.minecraft.commands.arguments.EntityArgument
 import net.minecraft.commands.arguments.GameProfileArgument
 import net.minecraft.commands.arguments.ResourceLocationArgument
 import net.minecraft.network.chat.Component
@@ -30,6 +32,7 @@ object QuestCommands {
     private const val PACK = "datapack"
     private const val CHAPTER = "chapter"
     private const val PLAYER = "player"
+    private const val SELECTOR = "selector"
     private const val QUEST = "quest"
     private const val FORCE = "force"
     private const val ALL = "all"
@@ -43,25 +46,34 @@ object QuestCommands {
             Commands.literal("immersivequests")
                 .requires { it.hasPermission(Commands.LEVEL_GAMEMASTERS) }
                 .then(Commands.literal("list").then(packAndChapter(::list)))
-                .then(
-                    Commands.literal("complete").then(
-                        playerArgument().then(
-                            questArgument()
-                                .executes { complete(it, force = false) }
-                                .then(Commands.literal(FORCE).executes { complete(it, force = true) })
-                        )
+                .then(playerCommand("accept") { then(sideQuestArgument().executes(::accept)) })
+                .then(playerCommand("complete") {
+                    then(
+                        questArgument()
+                            .executes { complete(it, force = false) }
+                            .then(Commands.literal(FORCE).executes { complete(it, force = true) })
                     )
-                )
-                .then(
-                    Commands.literal("progress").then(
-                        playerArgument()
-                            .executes { progress(it, pack = null, chapter = null) }
-                            .then(packAndChapter(::progress))
-                    )
-                )
-                .then(Commands.literal("reset").then(playerArgument().then(questArgument().executes(::reset))))
+                })
+                .then(playerCommand("progress") {
+                    executes { progress(it, pack = null, chapter = null) }
+                    then(packAndChapter(::progress))
+                })
+                .then(playerCommand("reset") { then(questArgument().executes(::reset)) })
         )
     }
+
+    /**
+     * A command about one or more players, followed by [rest].
+     * Minecraft has no argument for both offline players and "@s", so the second one is used when the first refuses the text.
+     */
+    private fun playerCommand(name: String, rest: ArgumentBuilder<CommandSourceStack, *>.() -> Unit) =
+        Commands.literal(name)
+            .then(Commands.argument(PLAYER, GameProfileArgument.gameProfile()).apply(rest))
+            .then(Commands.argument(SELECTOR, EntityArgument.players()).apply(rest))
+
+    private fun players(context: CommandContext<CommandSourceStack>): Collection<GameProfile> =
+        if (context.nodes.any { it.node.name == SELECTOR }) EntityArgument.getPlayers(context, SELECTOR).map { it.gameProfile }
+        else GameProfileArgument.getGameProfiles(context, PLAYER)
 
     /** A datapack, then an optional chapter. [run] gets null for "all" and for a chapter that was left out. */
     private fun packAndChapter(run: (CommandContext<CommandSourceStack>, String?, String?) -> Int) =
@@ -82,11 +94,11 @@ object QuestCommands {
     private fun nameOrNull(context: CommandContext<CommandSourceStack>, argument: String): String? =
         StringArgumentType.getString(context, argument).takeIf { it != ALL }
 
-    // Also finds players who are offline
-    private fun playerArgument() = Commands.argument(PLAYER, GameProfileArgument.gameProfile())
-
     private fun questArgument() = Commands.argument(QUEST, ResourceLocationArgument.id())
         .suggests { _, builder -> CompletableFuture.completedFuture(suggestQuests(QuestManager.library, builder)) }
+
+    private fun sideQuestArgument() = Commands.argument(QUEST, ResourceLocationArgument.id())
+        .suggests { _, builder -> CompletableFuture.completedFuture(suggestSideQuests(QuestManager.library, builder)) }
 
     /** "all", then every datapack. */
     internal fun suggestPacks(library: QuestLibrary, builder: SuggestionsBuilder): Suggestions =
@@ -113,6 +125,11 @@ object QuestCommands {
             SharedSuggestionProvider.filterResources(library.storyThenSide, typed, { it.id }) { add(it.id.toString()) }
         })
     }
+
+    internal fun suggestSideQuests(library: QuestLibrary, builder: SuggestionsBuilder): Suggestions =
+        inOrder(builder, buildList {
+            SharedSuggestionProvider.filterResources(library.sideQuests, builder.remainingLowerCase, { it.id }) { add(it.id.toString()) }
+        })
 
     /** Keeps the order of [texts]. The builder itself would sort them alphabetically. */
     private fun inOrder(builder: SuggestionsBuilder, texts: List<String>): Suggestions {
@@ -146,6 +163,36 @@ object QuestCommands {
         else -> null
     }
 
+    private fun accept(context: CommandContext<CommandSourceStack>): Int {
+        val quest = loadedQuest(context) ?: return 0
+        return changeProgress(context, { ImmersiveQuests.message("progress.accepted", it, quest.title) }) { player, progress ->
+            val refusal = acceptRefusal(player.name, quest, progress.completedBy(player.id), progress.acceptedBy(player.id))
+            if (refusal == null) progress.accept(player.id, quest.id)
+            refusal
+        }
+    }
+
+    /** Why this quest cannot be accepted, or null if it can. */
+    internal fun acceptRefusal(
+        player: String,
+        quest: Quest,
+        completed: Set<ResourceLocation>,
+        accepted: Set<ResourceLocation>,
+    ): Component? = when {
+        quest.chapter != null -> ImmersiveQuests.message("progress.not_a_side_quest", quest.title)
+        quest.id in completed -> ImmersiveQuests.message("progress.already_completed", player, quest.title)
+        quest.id in accepted -> ImmersiveQuests.message("progress.already_accepted", player, quest.title)
+        else -> null
+    }
+
+    /** The quest that was typed. Says so and returns null if it is not loaded. */
+    private fun loadedQuest(context: CommandContext<CommandSourceStack>): Quest? {
+        val id = ResourceLocationArgument.getId(context, QUEST)
+        val quest = QuestManager.library.quests.find { it.id == id }
+        if (quest == null) context.source.sendFailure(ImmersiveQuests.message("progress.unknown_quest", id.toString()))
+        return quest
+    }
+
     private fun complete(context: CommandContext<CommandSourceStack>, force: Boolean): Int {
         val id = ResourceLocationArgument.getId(context, QUEST)
         val library = QuestManager.library
@@ -154,12 +201,7 @@ object QuestCommands {
             return completeAll(context, library.sideQuests, "list.no_side_quests_anywhere", "side_quests")
         }
 
-        val quest = library.quests.find { it.id == id }
-        if (quest == null) {
-            context.source.sendFailure(ImmersiveQuests.message("progress.unknown_quest", id.toString()))
-            return 0
-        }
-
+        val quest = loadedQuest(context) ?: return 0
         return changeProgress(context, { ImmersiveQuests.message("progress.completed", it, quest.title) }) { player, progress ->
             val refusal = refusal(player.name, quest, progress.completedBy(player.id), progress.acceptedBy(player.id), library, force)
             if (refusal == null) progress.complete(player.id, id)
@@ -191,7 +233,7 @@ object QuestCommands {
     ): Int {
         val source = context.source
         val progress = QuestProgress.of(source.server)
-        return GameProfileArgument.getGameProfiles(context, PLAYER).count { player ->
+        return players(context).count { player ->
             val failure = change(player, progress)
             if (failure == null) source.sendSuccess({ success(player.name) }, true) else source.sendFailure(failure)
             failure == null
@@ -226,7 +268,7 @@ object QuestCommands {
 
         val selected = library.from(pack, chapter).quests
         val progress = QuestProgress.of(source.server)
-        return GameProfileArgument.getGameProfiles(context, PLAYER).sumOf { player ->
+        return players(context).sumOf { player ->
             val completed = progress.completedBy(player.id)
             describeProgress(player.name, completed, library, pack, chapter, progress.acceptedBy(player.id))
                 .forEach { line -> source.sendSuccess({ line }, false) }

@@ -34,6 +34,8 @@
   "cobblemon_immersive_quests.problem.unknown_quest": "this dialogue uses quest \"%s\", which is not loaded",
   "cobblemon_immersive_quests.problem.unreadable_file": "could not be read: %s",
 
+  "cobblemon_immersive_quests.progress.accepted": "Marked \"%2$s\" as accepted for %1$s.",
+  "cobblemon_immersive_quests.progress.already_accepted": "%s has already accepted \"%s\".",
   "cobblemon_immersive_quests.progress.already_completed": "%s has already completed \"%s\".",
   "cobblemon_immersive_quests.progress.already_completed_all": "%s has already completed every quest.",
   "cobblemon_immersive_quests.progress.already_completed_side_quests": "%s has already completed every side quest.",
@@ -48,6 +50,7 @@
   "cobblemon_immersive_quests.progress.no_progress": "%s has no quest progress.",
   "cobblemon_immersive_quests.progress.no_quest_progress": "%s has no progress in \"%s\".",
   "cobblemon_immersive_quests.progress.no_side_quests": "%s has no progress in any side quest.",
+  "cobblemon_immersive_quests.progress.not_a_side_quest": "\"%s\" is not a side quest. Only side quests can be accepted.",
   "cobblemon_immersive_quests.progress.not_accepted": "%s has not accepted \"%s\" yet. Add \"%s\" to the command to complete it anyway.",
   "cobblemon_immersive_quests.progress.not_loaded": "- %s (not loaded)",
   "cobblemon_immersive_quests.progress.reset": "Cleared the quest progress of %s.",

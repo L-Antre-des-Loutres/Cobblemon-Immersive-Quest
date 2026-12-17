@@ -1,6 +1,7 @@
 package immersivequests.command
 
 import com.mojang.brigadier.CommandDispatcher
+import com.mojang.brigadier.ParseResults
 import com.mojang.brigadier.suggestion.SuggestionsBuilder
 import immersivequests.ImmersiveQuests
 import immersivequests.TestMinecraft
@@ -377,6 +378,35 @@ class QuestCommandsTest {
     }
 
     @Test
+    fun `only a new side quest can be accepted`() {
+        val side = quest("lost", "Lost", chapter = null)
+        fun refusal(quest: Quest, completed: Set<ResourceLocation> = emptySet(), accepted: Set<ResourceLocation> = emptySet()) =
+            QuestCommands.acceptRefusal("Red", quest, completed, accepted)?.string
+
+        assertNull(refusal(side))
+        assertEquals("Red has already accepted \"Lost\".", refusal(side, accepted = setOf(side.id)))
+        assertEquals("Red has already completed \"Lost\".", refusal(side, completed = setOf(side.id)))
+        assertEquals(
+            "\"Story\" is not a side quest. Only side quests can be accepted.",
+            refusal(quest("story", "Story", "chapter_1")),
+        )
+    }
+
+    @Test
+    fun `accept only suggests side quests`() {
+        val library = QuestLibrary(
+            listOf(chapter("chapter_1", "First")),
+            listOf(quest("lost", "Lost", chapter = null), quest("found", "Found", chapter = null), quest("story", "Story", "chapter_1")),
+            emptyList(),
+        )
+        fun suggestions(typed: String) =
+            QuestCommands.suggestSideQuests(library, SuggestionsBuilder("accept $typed", "accept ".length)).list.map { it.text }
+
+        assertEquals(listOf("my_pack:lost", "my_pack:found"), suggestions(""))
+        assertEquals(listOf("my_pack:found"), suggestions("my_pack:fou"))
+    }
+
+    @Test
     fun `locked quest is only completed by force`() {
         val first = quest("first_quest", "First quest", "chapter_1")
         val second = quest("second_quest", "Second quest", "chapter_1")
@@ -416,9 +446,21 @@ class QuestCommandsTest {
 
     @Test
     fun `only operators can use it`() {
-        listOf("list my_pack", "list my_pack folder/chapter_1", "list all", "list all all", "list my_pack all", "complete Red my_pack:first_quest", "complete Red my_pack:first_quest force", "progress Red", "progress Red all", "progress Red my_pack", "progress Red my_pack folder/chapter_1", "reset Red all", "reset Red my_pack:first_quest").forEach {
+        listOf("accept Red my_pack:lost", "accept @s my_pack:lost", "list my_pack", "list my_pack folder/chapter_1", "list all", "list all all", "list my_pack all", "complete Red my_pack:first_quest", "complete Red my_pack:first_quest force", "progress Red", "progress Red all", "progress Red my_pack", "progress Red my_pack folder/chapter_1", "reset Red all", "reset Red my_pack:first_quest").forEach {
             assertTrue(canRun(it, permission = 2), it)
             assertFalse(canRun(it, permission = 0), it)
+        }
+    }
+
+    @Test
+    fun `names are looked up even offline, and functions can use @s`() {
+        fun argument(player: String) = parse("progress $player", permission = 2).context.nodes[2].node.name
+
+        assertEquals("player", argument("Red"))
+        assertEquals("player", argument("@a"))
+        assertEquals("selector", argument("@s"))
+        listOf("complete @s my_pack:first_quest force", "progress @s my_pack", "reset @s all").forEach {
+            assertTrue(canRun(it, permission = 2), it)
         }
     }
 
@@ -446,11 +488,14 @@ class QuestCommandsTest {
     }
 
     private fun canRun(command: String, permission: Int): Boolean {
+        val parsed = parse(command, permission)
+        return !parsed.reader.canRead() && parsed.context.command != null
+    }
+
+    private fun parse(command: String, permission: Int): ParseResults<CommandSourceStack> {
         val dispatcher = CommandDispatcher<CommandSourceStack>()
         QuestCommands.register(dispatcher)
-
-        val parsed = dispatcher.parse("immersivequests $command", source(permission))
-        return !parsed.reader.canRead() && parsed.context.command != null
+        return dispatcher.parse("immersivequests $command", source(permission))
     }
 
     private fun source(permission: Int) = CommandSourceStack(
