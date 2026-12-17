@@ -35,9 +35,11 @@
 
   "cobblemon_immersive_quests.progress.already_completed": "%s has already completed \"%s\".",
   "cobblemon_immersive_quests.progress.already_completed_all": "%s has already completed every quest.",
+  "cobblemon_immersive_quests.progress.already_completed_side_quests": "%s has already completed every side quest.",
   "cobblemon_immersive_quests.progress.chapter_heading": "Progress of %s:",
   "cobblemon_immersive_quests.progress.completed": "Marked \"%2$s\" as completed for %1$s.",
   "cobblemon_immersive_quests.progress.completed_all": "Marked every quest as completed for %s.",
+  "cobblemon_immersive_quests.progress.completed_side_quests": "Marked every side quest as completed for %s.",
   "cobblemon_immersive_quests.progress.empty": "%s has not completed any quests.",
   "cobblemon_immersive_quests.progress.heading": "Progress of %s: %s/%s chapters",
   "cobblemon_immersive_quests.progress.invalid_player": "Quest progress: skipped \"%s\", which is not a valid player ID.",

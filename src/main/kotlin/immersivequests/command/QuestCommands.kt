@@ -59,7 +59,7 @@ object QuestCommands {
                             .then(packAndChapter(::progress))
                     )
                 )
-                .then(Commands.literal("reset").then(playerArgument().then(questArgument(withSideQuests = true).executes(::reset))))
+                .then(Commands.literal("reset").then(playerArgument().then(questArgument().executes(::reset))))
         )
     }
 
@@ -85,8 +85,8 @@ object QuestCommands {
     // Also finds players who are offline
     private fun playerArgument() = Commands.argument(PLAYER, GameProfileArgument.gameProfile())
 
-    private fun questArgument(withSideQuests: Boolean = false) = Commands.argument(QUEST, ResourceLocationArgument.id())
-        .suggests { _, builder -> CompletableFuture.completedFuture(suggestQuests(QuestManager.library, builder, withSideQuests)) }
+    private fun questArgument() = Commands.argument(QUEST, ResourceLocationArgument.id())
+        .suggests { _, builder -> CompletableFuture.completedFuture(suggestQuests(QuestManager.library, builder)) }
 
     /** "all", then every datapack. */
     internal fun suggestPacks(library: QuestLibrary, builder: SuggestionsBuilder): Suggestions =
@@ -104,15 +104,12 @@ object QuestCommands {
         return inOrder(builder, texts.filter { SharedSuggestionProvider.matchesSubStr(builder.remainingLowerCase, it) })
     }
 
-    /**
-     * "all", then the quests in the order of the story, then each side quest.
-     * [withSideQuests] adds "side_quests" after "all", for every side quest at once.
-     */
-    internal fun suggestQuests(library: QuestLibrary, builder: SuggestionsBuilder, withSideQuests: Boolean = false): Suggestions {
+    /** "all", then "side_quests" if there are any, then the quests in the order of the story, then each side quest. */
+    internal fun suggestQuests(library: QuestLibrary, builder: SuggestionsBuilder): Suggestions {
         val typed = builder.remainingLowerCase
         return inOrder(builder, buildList {
             if (ALL.startsWith(typed)) add(ALL)
-            if (withSideQuests && library.sideQuests.isNotEmpty() && SIDE_QUESTS.startsWith(typed)) add(SIDE_QUESTS)
+            if (library.sideQuests.isNotEmpty() && SIDE_QUESTS.startsWith(typed)) add(SIDE_QUESTS)
             SharedSuggestionProvider.filterResources(library.storyThenSide, typed, { it.id }) { add(it.id.toString()) }
         })
     }
@@ -152,7 +149,10 @@ object QuestCommands {
     private fun complete(context: CommandContext<CommandSourceStack>, force: Boolean): Int {
         val id = ResourceLocationArgument.getId(context, QUEST)
         val library = QuestManager.library
-        if (id == ALL_ID) return completeAll(context, library)
+        if (id == ALL_ID) return completeAll(context, library.storyThenSide, "list.empty", "all")
+        if (id == SIDE_QUESTS_ID) {
+            return completeAll(context, library.sideQuests, "list.no_side_quests_anywhere", "side_quests")
+        }
 
         val quest = library.quests.find { it.id == id }
         if (quest == null) {
@@ -167,16 +167,16 @@ object QuestCommands {
         }
     }
 
-    private fun completeAll(context: CommandContext<CommandSourceStack>, library: QuestLibrary): Int {
-        val quests = library.storyThenSide.map { it.id }
+    /** Also completes locked quests. [empty] and [group] are parts of message names. */
+    private fun completeAll(context: CommandContext<CommandSourceStack>, quests: List<Quest>, empty: String, group: String): Int {
         if (quests.isEmpty()) {
-            context.source.sendFailure(ImmersiveQuests.message("list.empty"))
+            context.source.sendFailure(ImmersiveQuests.message(empty))
             return 0
         }
 
-        return changeProgress(context, { ImmersiveQuests.message("progress.completed_all", it) }) { player, progress ->
-            if (progress.complete(player.id, quests)) null
-            else ImmersiveQuests.message("progress.already_completed_all", player.name)
+        return changeProgress(context, { ImmersiveQuests.message("progress.completed_$group", it) }) { player, progress ->
+            if (progress.complete(player.id, quests.map { it.id })) null
+            else ImmersiveQuests.message("progress.already_completed_$group", player.name)
         }
     }
 

@@ -286,11 +286,9 @@ class QuestCommandsTest {
             listOf(quest("a_side", "Side", chapter = null), quest("story", "Story", "chapter_1")),
             emptyList(),
         )
-        fun suggestions(withSideQuests: Boolean) =
-            QuestCommands.suggestQuests(library, SuggestionsBuilder("reset ", "reset ".length), withSideQuests).list.map { it.text }
+        val suggestions = QuestCommands.suggestQuests(library, SuggestionsBuilder("reset ", "reset ".length)).list.map { it.text }
 
-        assertEquals(listOf("all", "my_pack:story", "my_pack:a_side"), suggestions(withSideQuests = false))
-        assertEquals(listOf("all", "side_quests", "my_pack:story", "my_pack:a_side"), suggestions(withSideQuests = true))
+        assertEquals(listOf("all", "side_quests", "my_pack:story", "my_pack:a_side"), suggestions)
     }
 
     @Test
