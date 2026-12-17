@@ -161,7 +161,7 @@ object QuestCommands {
         }
 
         return changeProgress(context, { ImmersiveQuests.message("progress.completed", it, quest.title) }) { player, progress ->
-            val refusal = refusal(player.name, quest, progress.completedBy(player.id), library, force)
+            val refusal = refusal(player.name, quest, progress.completedBy(player.id), progress.acceptedBy(player.id), library, force)
             if (refusal == null) progress.complete(player.id, id)
             refusal
         }
@@ -203,18 +203,21 @@ object QuestCommands {
         player: String,
         quest: Quest,
         completed: Set<ResourceLocation>,
+        accepted: Set<ResourceLocation>,
         library: QuestLibrary,
         force: Boolean,
     ): Component? = when {
         quest.id in completed -> ImmersiveQuests.message("progress.already_completed", player, quest.title)
-        !force && !library.isAvailable(quest.id, completed) -> ImmersiveQuests.message("progress.locked", player, quest.title, FORCE)
+        force -> null
+        quest.chapter == null && quest.id !in accepted -> ImmersiveQuests.message("progress.not_accepted", player, quest.title, FORCE)
+        !library.isAvailable(quest.id, completed) -> ImmersiveQuests.message("progress.locked", player, quest.title, FORCE)
         else -> null
     }
 
     private fun progress(context: CommandContext<CommandSourceStack>, pack: String?, chapter: String?): Int {
         val source = context.source
         val library = QuestManager.library
-        // Without a pack or chapter, completed quests can be shown even if nothing is loaded
+        // Without a pack or chapter, the player's quests can be shown even if nothing is loaded
         val refusal = if (pack == null && chapter == null) null else selectionRefusal(library, pack, chapter)
         if (refusal != null) {
             source.sendFailure(refusal)
@@ -225,7 +228,7 @@ object QuestCommands {
         val progress = QuestProgress.of(source.server)
         return GameProfileArgument.getGameProfiles(context, PLAYER).sumOf { player ->
             val completed = progress.completedBy(player.id)
-            describeProgress(player.name, completed, library, pack, chapter)
+            describeProgress(player.name, completed, library, pack, chapter, progress.acceptedBy(player.id))
                 .forEach { line -> source.sendSuccess({ line }, false) }
             selected.count { it.id in completed }
         }
@@ -283,6 +286,7 @@ object QuestCommands {
         library: QuestLibrary,
         pack: String? = null,
         chapter: String? = null,
+        accepted: Set<ResourceLocation> = emptySet(),
     ): List<Component> = buildList {
         val selected = library.from(pack, chapter)
         val unlocked = (library.visibleTo(completed).quests.filter { !it.locked } + library.sideQuests).map { it.id }.toSet()
@@ -297,6 +301,7 @@ object QuestCommands {
             if (chapter != null) quests.forEach { quest ->
                 val (state, color) = when (quest.id) {
                     in completed -> "completed" to ChatFormatting.GREEN
+                    in accepted -> "accepted" to ChatFormatting.YELLOW
                     in unlocked -> "available" to ChatFormatting.WHITE
                     else -> "locked" to ChatFormatting.GRAY
                 }
@@ -318,7 +323,7 @@ object QuestCommands {
         // The chapter of a quest that is not loaded is unknown
         if (chapter != null) return@buildList
         val loaded = library.quests.map { it.id }.toSet()
-        completed.filter { it !in loaded && (pack == null || it.namespace == pack) }.sortedBy { it.toString() }.forEach {
+        (completed + accepted).filter { it !in loaded && (pack == null || it.namespace == pack) }.sortedBy { it.toString() }.forEach {
             add(ImmersiveQuests.message("progress.not_loaded", it.toString()).withStyle(ChatFormatting.GRAY))
         }
     }

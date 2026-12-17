@@ -244,16 +244,19 @@ class QuestCommandsTest {
     fun `progress counts side quests after the chapters`() {
         val library = QuestLibrary(
             listOf(chapter("chapter_1", "First")),
-            listOf(quest("lost", "Lost", chapter = null), quest("found", "Found", chapter = null), quest("story", "Story", "chapter_1")),
+            listOf(quest("lost", "Lost", chapter = null), quest("found", "Found", chapter = null), quest("new", "New", chapter = null), quest("story", "Story", "chapter_1")),
             emptyList(),
         )
         fun progress(chapter: String? = null) =
-            QuestCommands.describeProgress("Red", setOf(id("lost")), library, "my_pack", chapter).map { it.string }
+            QuestCommands.describeProgress("Red", setOf(id("lost")), library, "my_pack", chapter, accepted = setOf(id("found"))).map { it.string }
 
-        assertEquals(listOf("Progress of Red: 0/1 chapters", "First (my_pack:chapter_1): 0/1", "Side quests: 1/2"), progress())
+        assertEquals(listOf("Progress of Red: 0/1 chapters", "First (my_pack:chapter_1): 0/1", "Side quests: 1/3"), progress())
         assertFalse(progress("chapter_1").any { it.startsWith("Side quests") })
         assertEquals(
-            listOf("Progress of Red:", "Side quests: 1/2", "- Lost (my_pack:lost): completed", "- Found (my_pack:found): available"),
+            listOf(
+                "Progress of Red:", "Side quests: 1/3",
+                "- Lost (my_pack:lost): completed", "- Found (my_pack:found): accepted", "- New (my_pack:new): available",
+            ),
             progress("side_quests"),
         )
     }
@@ -362,12 +365,24 @@ class QuestCommandsTest {
     }
 
     @Test
+    fun `side quest must be accepted before it is completed`() {
+        val side = quest("lost", "Lost", chapter = null)
+        val library = QuestLibrary(emptyList(), listOf(side), emptyList())
+        fun refusal(accepted: Set<ResourceLocation>, force: Boolean = false) =
+            QuestCommands.refusal("Red", side, emptySet(), accepted, library, force)?.string
+
+        assertEquals("Red has not accepted \"Lost\" yet. Add \"force\" to the command to complete it anyway.", refusal(emptySet()))
+        assertNull(refusal(emptySet(), force = true))
+        assertNull(refusal(setOf(side.id)))
+    }
+
+    @Test
     fun `locked quest is only completed by force`() {
         val first = quest("first_quest", "First quest", "chapter_1")
         val second = quest("second_quest", "Second quest", "chapter_1")
         val library = QuestLibrary(listOf(chapter("chapter_1", "First")), listOf(first, second), emptyList())
         fun refusal(quest: Quest, completed: Set<ResourceLocation>, force: Boolean = false) =
-            QuestCommands.refusal("Red", quest, completed, library, force)?.string
+            QuestCommands.refusal("Red", quest, completed, emptySet(), library, force)?.string
 
         assertNull(refusal(first, emptySet()))
         assertEquals(

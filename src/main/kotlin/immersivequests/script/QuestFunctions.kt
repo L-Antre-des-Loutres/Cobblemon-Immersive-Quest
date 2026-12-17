@@ -14,6 +14,9 @@ import java.util.UUID
 
 /** What quest creators can use in Cobblemon's dialogue files: `q.player.immersivequests_complete_quest('my_pack:my_quest')` */
 object QuestFunctions {
+    /** The functions that only make sense for side quests. */
+    internal val sideQuestNames = setOf("immersivequests_accept_quest", "immersivequests_is_quest_accepted")
+
     val names: Set<String> = functions(Util.NIL_UUID, ::QuestProgress, { QuestLibrary(emptyList(), emptyList(), emptyList()) }).keys
 
     fun register() {
@@ -51,13 +54,19 @@ object QuestFunctions {
                     false
                 }
             },
-            // A second parameter, true, also completes a locked quest. Returns false if nothing changed
+            // A second parameter, true, also completes a quest that is locked or not accepted. Returns false if nothing changed
             function("immersivequests_complete_quest") { quest, params ->
                 val force = params.contains(1) && params.get<MoValue>(1).asDouble() != 0.0
                 val completed = quest.id in progress().completedBy(player)
-                if (force || completed || isAvailable(quest)) progress().complete(player, quest.id)
+                val problem = when {
+                    force || completed -> null
+                    quest.chapter == null && quest.id !in progress().acceptedBy(player) -> "not_accepted"
+                    !isAvailable(quest) -> "locked_quest"
+                    else -> null
+                }
+                if (problem == null) progress().complete(player, quest.id)
                 else {
-                    ImmersiveQuests.LOGGER.warn(ImmersiveQuests.message("script.locked_quest", quest.id.toString()).string)
+                    ImmersiveQuests.LOGGER.warn(ImmersiveQuests.message("script.$problem", quest.id.toString()).string)
                     false
                 }
             },

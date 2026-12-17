@@ -93,6 +93,15 @@ class QuestFunctionsTest {
     }
 
     @Test
+    fun `side quest that was not accepted is only completed by force`() {
+        assertFalse(run("immersivequests_complete_quest('my_pack:side')"))
+        assertTrue(progress.completedBy(player).isEmpty())
+        assertEquals(listOf("Dialogue script: \"my_pack:side\" was not completed, because the player has not accepted it."), logged)
+
+        assertTrue(run("immersivequests_complete_quest('my_pack:side', true)"))
+    }
+
+    @Test
     fun `story quest cannot be accepted`() {
         assertFalse(run("immersivequests_accept_quest('my_pack:first')"))
 

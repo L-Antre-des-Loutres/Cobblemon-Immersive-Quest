@@ -15,6 +15,7 @@ class DialogueCheckTest {
             "q.dialogue.set_page(q.player.immersivequests_is_quest_completed('my_pack:first') ? 'after' : 'before');"
             "q.player.immersivequests_complete_quest( 'my_pack:first', true );"
             "q.player.Immersivequests_Is_Quest_Available('my_pack:first')"
+            "q.player.immersivequests_accept_quest('my_pack:side')"
         """
 
         assertEquals(emptyList<String>(), problems(text))
@@ -38,13 +39,21 @@ class DialogueCheckTest {
     }
 
     @Test
+    fun `accepting a story quest is reported`() {
+        val expected = "my_pack:professor: this dialogue uses \"immersivequests_accept_quest\" with \"my_pack:first\", which is not a side quest"
+
+        assertEquals(listOf(expected), problems("q.player.immersivequests_accept_quest('my_pack:first')"))
+    }
+
+    @Test
     fun `other actions and IDs from a script are left alone`() {
         assertEquals(emptyList<String>(), problems("q.player.run_command('help'); q.player.immersivequests_complete_quest(t.quest);"))
     }
 
     private fun problems(text: String): List<String> {
         val quest = Quest(id("first"), Component.literal("First"), Component.literal("Story"), id("one"), 0)
-        return DialogueCheck.findProblems(mapOf(id("professor") to text), listOf(quest)).map { it.toString() }
+        val sideQuest = quest.copy(id = id("side"), chapter = null)
+        return DialogueCheck.findProblems(mapOf(id("professor") to text), listOf(quest, sideQuest)).map { it.toString() }
     }
 
     private fun id(path: String) = ResourceLocation.fromNamespaceAndPath("my_pack", path)
