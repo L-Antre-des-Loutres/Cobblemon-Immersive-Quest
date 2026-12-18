@@ -34,6 +34,7 @@ object TeamAdminCommands {
         .then(Commands.literal("rename").then(teamArgument().then(Commands.argument(NAME, StringArgumentType.greedyString()).executes(::rename))))
         .then(Commands.literal("transfer").then(teamArgument().thenPlayers { executes(::transfer) }))
         .then(Commands.literal("emblem").then(Commands.literal("reset").then(teamArgument().executes(::resetEmblem))))
+        .then(Commands.literal("color").then(teamArgument().then(TeamCommands.colorArgument().executes(::color))))
 
     // A name with spaces must be in quotes, since other arguments can follow. The suggestions add them
     private fun teamArgument() = Commands.argument(TEAM, StringArgumentType.string()).suggests { context, builder ->
@@ -59,7 +60,7 @@ object TeamAdminCommands {
     internal fun describeList(teams: Collection<Team>, name: (UUID) -> String): List<Component> =
         if (teams.isEmpty()) listOf(ImmersiveQuests.message("team.list_empty"))
         else listOf(ImmersiveQuests.message("team.list_heading", teams.size)) + teams.map {
-            ImmersiveQuests.message("team.list_entry", it.name, name(it.leader), it.members.size).withStyle(ChatFormatting.GRAY)
+            ImmersiveQuests.message("team.list_entry", it.coloredName(), name(it.leader), it.members.size).withStyle(ChatFormatting.GRAY)
         }
 
     private fun info(context: CommandContext<CommandSourceStack>): Int {
@@ -149,6 +150,22 @@ object TeamAdminCommands {
         }
         TeamCommands.tellMembers(source.server, team, ImmersiveQuests.message("team.emblem_reset"))
         source.sendSuccess({ ImmersiveQuests.message("team.emblem_reset_by_operator", team.name) }, true)
+        return 1
+    }
+
+    /** Members are not told, like when their leader does it. */
+    private fun color(context: CommandContext<CommandSourceStack>): Int {
+        val team = typedTeam(context) ?: return 0
+        val source = context.source
+        val (color, refusal) = TeamCommands.colorChange(team, StringArgumentType.getString(context, "color"))
+        if (refusal != null) {
+            source.sendFailure(refusal)
+            return 0
+        }
+        Teams.of(source.server).setColor(team.id, color)
+        val message = if (color == null) ImmersiveQuests.message("team.color_removed_by_operator", team.name)
+            else ImmersiveQuests.message("team.color_set_by_operator", team.name, Team.colorSample(color))
+        source.sendSuccess({ message }, true)
         return 1
     }
 

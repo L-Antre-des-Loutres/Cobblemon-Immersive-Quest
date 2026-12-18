@@ -117,6 +117,15 @@ class Teams : SavedData() {
         return true
     }
 
+    /** [color] is RGB, or null for none. Returns false if the team does not exist or already has this colour. */
+    fun setColor(team: UUID, color: Int?): Boolean {
+        val changing = teams[team] ?: return false
+        if (changing.color == color) return false
+        teams[team] = changing.copy(color = color)
+        changed(listOf(changing))
+        return true
+    }
+
     /** Returns false if the team does not exist, or the player already has a team or was already invited by it. */
     fun invite(team: UUID, player: UUID): Boolean {
         val inviting = teams[team] ?: return false
@@ -189,6 +198,7 @@ class Teams : SavedData() {
                 put(MEMBERS, saveIds(team.members))
                 put(INVITED, saveIds(team.invited))
                 team.emblem?.let { putIntArray(EMBLEM, it.pixels.toIntArray()) }
+                team.color?.let { putInt(COLOR, it) }
             }
         })
         return tag
@@ -204,6 +214,7 @@ class Teams : SavedData() {
         private const val MEMBERS = "members"
         private const val INVITED = "invited"
         private const val EMBLEM = "emblem"
+        private const val COLOR = "color"
 
         // No data fixer: those only update Minecraft's own files.
         // Minecraft accepts null there, but the mark saying so is lost in the renamed game files
@@ -230,7 +241,8 @@ class Teams : SavedData() {
                 val emblem = if (!saved.contains(EMBLEM)) null else Emblem.of(saved.getIntArray(EMBLEM).toList())
                 if (saved.contains(EMBLEM) && emblem == null) ImmersiveQuests.LOGGER.error(ImmersiveQuests.message("team.skipped_emblem", name).string)
                 // Missing in worlds saved before invitations
-                teams[id] = Team(id, name, leader, members, loadIds(saved, INVITED), emblem)
+                val color = if (saved.contains(COLOR)) saved.getInt(COLOR) and 0xFFFFFF else null
+                teams[id] = Team(id, name, leader, members, loadIds(saved, INVITED), emblem, color)
             }
             // Only players without a team can be invited
             teams.values.toList().forEach { team -> teams[team.id] = team.copy(invited = team.invited.filter { of(it) == null }) }

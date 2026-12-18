@@ -2,13 +2,14 @@ package immersivequests.model
 
 import immersivequests.ImmersiveQuests
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.MutableComponent
 import java.util.UUID
 
 /**
  * A team of players. Its [id] never changes, so other parts of the mod can refer to it even after a rename.
  * [members] are in the order they joined and include the [leader].
  * [invited] are the players invited by the leader who have not answered yet, in the order they were invited. None of them has a team.
- * Without an [emblem], the team shows its leader's head.
+ * Without an [emblem], the team shows its leader's head. [color] is RGB, like 0xFF8800, or null for none.
  */
 data class Team(
     val id: UUID,
@@ -17,7 +18,11 @@ data class Team(
     val members: List<UUID>,
     val invited: List<UUID> = emptyList(),
     val emblem: Emblem? = null,
+    val color: Int? = null,
 ) {
+    /** The name in the team's colour, if it has one. */
+    fun coloredName(): MutableComponent = Component.literal(name).let { if (color == null) it else it.withColor(color) }
+
     companion object {
         const val MAX_NAME_LENGTH = 24
 
@@ -32,5 +37,14 @@ data class Team(
             name != name.trim() || "  " in name -> ImmersiveQuests.message("team.invalid_name_spaces")
             else -> null
         }
+
+        /** `#FF8800` or `FF8800`, any case. Null if it is not a colour. */
+        fun parseColor(text: String): Int? = text.removePrefix("#").takeIf { it.length == 6 }?.toIntOrNull(16)
+
+        /** Like `#FF8800`. */
+        fun formatColor(color: Int): String = "#%06X".format(color and 0xFFFFFF)
+
+        /** The colour written in itself. */
+        fun colorSample(color: Int): MutableComponent = Component.literal(formatColor(color)).withColor(color)
     }
 }

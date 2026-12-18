@@ -32,6 +32,8 @@ object TeamCommands {
     private const val PLAYER = "player"
     private const val TEAM = "team"
     private const val CONFIRM = "confirm"
+    private const val COLOR = "color"
+    internal const val RESET = "reset"
 
     fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
         dispatcher.register(
@@ -62,6 +64,7 @@ object TeamCommands {
                     )
                 )
                 .then(Commands.literal("rename").then(Commands.argument(NAME, StringArgumentType.greedyString()).executes(::rename)))
+                .then(Commands.literal("color").then(colorArgument().executes(::color)))
         )
     }
 
@@ -78,6 +81,11 @@ object TeamCommands {
         val server = context.source.server
         val member = Teams.of(server).of(context.source.playerOrException.uuid)?.members?.find { nameOf(server, it).equals(typed, ignoreCase = true) }
         return member to (member?.let { nameOf(server, it) } ?: typed)
+    }
+
+    // Greedy, because "#" cannot be in a word
+    internal fun colorArgument() = Commands.argument(COLOR, StringArgumentType.greedyString()).suggests { _, builder ->
+        SharedSuggestionProvider.suggest(listOf(RESET, "#"), builder)
     }
 
     // The teams that invited the player. Greedy, because a name can contain spaces
@@ -162,7 +170,7 @@ object TeamCommands {
 
         val team = teams.of(leader.uuid)!!
         teams.invite(team.id, invited.id)
-        server.playerList.getPlayer(invited.id)?.sendSystemMessage(invitation(leader.gameProfile.name, team.name))
+        server.playerList.getPlayer(invited.id)?.sendSystemMessage(invitation(leader.gameProfile.name, team))
         return null
     }
 
@@ -178,14 +186,16 @@ object TeamCommands {
         }
     }
 
-    /** "Red invited you to join team "Red Rockets". [Accept] [Decline]", the buttons running the commands. */
-    internal fun invitation(leader: String, team: String): Component {
+    /** "Red invited you to join team "Red Rockets". [Accept] [Decline]", the buttons running the commands, the team in its colour. */
+    internal fun invitation(leader: String, team: Team): Component {
         fun button(answer: String, color: ChatFormatting): MutableComponent =
             ImmersiveQuests.message("team.${answer}_button").withStyle(color).withStyle {
-                it.withClickEvent(ClickEvent(ClickEvent.Action.RUN_COMMAND, "/$COMMAND $answer $team"))
-                    .withHoverEvent(HoverEvent(HoverEvent.Action.SHOW_TEXT, ImmersiveQuests.message("team.${answer}_hover", team)))
+                it.withClickEvent(ClickEvent(ClickEvent.Action.RUN_COMMAND, "/$COMMAND $answer ${team.name}"))
+                    .withHoverEvent(HoverEvent(HoverEvent.Action.SHOW_TEXT, ImmersiveQuests.message("team.${answer}_hover", team.coloredName())))
             }
-        return ImmersiveQuests.message("team.invitation", leader, team, button("accept", ChatFormatting.GREEN), button("decline", ChatFormatting.RED))
+        return ImmersiveQuests.message(
+            "team.invitation", leader, team.coloredName(), button("accept", ChatFormatting.GREEN), button("decline", ChatFormatting.RED),
+        )
     }
 
     private fun uninvite(context: CommandContext<CommandSourceStack>): Int {
@@ -309,6 +319,35 @@ object TeamCommands {
         return null
     }
 
+    private fun color(context: CommandContext<CommandSourceStack>): Int {
+        val text = StringArgumentType.getString(context, COLOR)
+        val success = Team.parseColor(text.trim())?.let { ImmersiveQuests.message("team.color_set", Team.colorSample(it)) }
+            ?: ImmersiveQuests.message("team.color_removed")
+        return run(context, success) { setColor(it, text) }
+    }
+
+    /** Leader only. [text] is a colour like `#FF8800`, or `reset` or nothing to have none. Members are not told: their tablet shows it. */
+    fun setColor(leader: ServerPlayer, text: String): Component? {
+        val teams = Teams.of(leader.server)
+        val team = teams.of(leader.uuid) ?: return ImmersiveQuests.message("team.no_team")
+        if (team.leader != leader.uuid) return ImmersiveQuests.message("team.not_leader")
+        val (color, refusal) = colorChange(team, text)
+        if (refusal == null) teams.setColor(team.id, color)
+        return refusal
+    }
+
+    /** The colour [text] gives [team], like `#FF8800`, or null for `reset` or nothing; and why it cannot, or null if it can. */
+    internal fun colorChange(team: Team, text: String): Pair<Int?, Component?> {
+        val trimmed = text.trim()
+        val color = if (trimmed.isEmpty() || trimmed.equals(RESET, ignoreCase = true)) null
+            else Team.parseColor(trimmed) ?: return null to ImmersiveQuests.message("team.invalid_color", trimmed, RESET)
+        return color to when {
+            color == null && team.color == null -> ImmersiveQuests.message("team.no_color", team.name)
+            color != null && color == team.color -> ImmersiveQuests.message("team.same_color", team.name, Team.colorSample(color))
+            else -> null
+        }
+    }
+
     /** Why the player cannot give their team this name, or null if they can. */
     internal fun renameRefusal(teams: Teams, leader: UUID, name: String): Component? {
         val team = teams.of(leader) ?: return ImmersiveQuests.message("team.no_team")
@@ -339,12 +378,15 @@ object TeamCommands {
         return team.members.size
     }
 
-    /** Its name, leader, members in the order they joined, and the players invited if any. Players online are white, the others gray. */
+    /**
+     * Its name in its colour, leader, members in the order they joined, and the players invited if any.
+     * Players online are white, the others gray.
+     */
     internal fun describe(team: Team, name: (UUID) -> String, online: (UUID) -> Boolean): List<Component> {
         fun player(id: UUID) = Component.literal(name(id)).withStyle(if (online(id)) ChatFormatting.WHITE else ChatFormatting.GRAY)
         fun players(ids: List<UUID>) = ComponentUtils.formatList(ids, Component.literal(", "), ::player)
         return listOfNotNull(
-            ImmersiveQuests.message("team.info_name", team.name),
+            ImmersiveQuests.message("team.info_name", team.coloredName()),
             ImmersiveQuests.message("team.info_leader", player(team.leader)),
             ImmersiveQuests.message("team.info_members", team.members.size, players(team.members)),
             if (team.invited.isEmpty()) null else ImmersiveQuests.message("team.info_invited", team.invited.size, players(team.invited)),

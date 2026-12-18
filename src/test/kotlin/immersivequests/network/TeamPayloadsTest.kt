@@ -45,12 +45,13 @@ class TeamPayloadsTest {
             listOf(TeamInfo.Member(UUID.randomUUID(), "Green", true)),
         )
         val invitations = listOf(
-            TeamInvitation(UUID.randomUUID(), "Blue Lagoon", "Blue", member, emblem),
+            TeamInvitation(UUID.randomUUID(), "Blue Lagoon", "Blue", member, emblem, 0x3366FF),
             TeamInvitation(UUID.randomUUID(), "L'Aube", "Gold", UUID.randomUUID()),
         )
 
         assertEquals(TeamPayload(team), sentThrough(TeamPayload.CODEC, TeamPayload(team)))
-        assertEquals(TeamPayload(team.copy(emblem = emblem)), sentThrough(TeamPayload.CODEC, TeamPayload(team.copy(emblem = emblem))))
+        val dressed = TeamPayload(team.copy(emblem = emblem, color = 0xFF8800))
+        assertEquals(dressed, sentThrough(TeamPayload.CODEC, dressed))
         assertEquals(TeamPayload(null, invitations), sentThrough(TeamPayload.CODEC, TeamPayload(null, invitations)))
     }
 

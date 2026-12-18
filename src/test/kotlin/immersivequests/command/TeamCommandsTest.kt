@@ -120,13 +120,41 @@ class TeamCommandsTest {
 
     @Test
     fun `the invitation has buttons to accept or decline`() {
-        val invitation = TeamCommands.invitation("Red", "Red Rockets")
+        val invitation = TeamCommands.invitation("Red", Team(UUID.randomUUID(), "Red Rockets", player, listOf(player)))
 
         assertEquals("Red invited you to join team \"Red Rockets\". [Accept] [Decline]", invitation.string)
         val buttons = invitation.toFlatList().filter { it.style.clickEvent != null }
         assertEquals(listOf("[Accept]", "[Decline]"), buttons.map { it.string })
         assertEquals(listOf("/iqteams accept Red Rockets", "/iqteams decline Red Rockets"), buttons.map { it.style.clickEvent!!.value })
         assertEquals(listOf(green, red), buttons.map { it.style.color })
+    }
+
+    @Test
+    fun `the team name is in its colour in the invitation and the info`() {
+        val team = Team(UUID.randomUUID(), "Red Rockets", player, listOf(player), color = 0xFF8800)
+
+        val invitation = TeamCommands.invitation("Red", team)
+        val info = TeamCommands.describe(team, { "Red" }, { true })
+
+        assertEquals(listOf("/iqteams accept Red Rockets"), invitation.toFlatList().mapNotNull { it.style.clickEvent?.value }.take(1))
+        assertEquals("Red Rockets", invitation.toFlatList().single { it.style.color == orange }.string)
+        assertEquals("Red Rockets", info.first().toFlatList().single { it.style.color == orange }.string)
+    }
+
+    @Test
+    fun `colours are written like #FF8800, or reset for none`() {
+        val plain = Team(UUID.randomUUID(), "Red Rockets", player, listOf(player))
+        val orangeTeam = plain.copy(color = 0xFF8800)
+        fun refusal(team: Team, text: String) = TeamCommands.colorChange(team, text).second?.string
+
+        assertEquals(0xFF8800 to null, TeamCommands.colorChange(plain, "#ff8800"))
+        assertEquals(0x00AA11 to null, TeamCommands.colorChange(orangeTeam, "00AA11"))
+        assertEquals(null to null, TeamCommands.colorChange(orangeTeam, "reset"))
+        assertEquals("\"orange\" is not a colour: write it like #FF8800, or reset to have none.", refusal(plain, "orange"))
+        assertEquals("\"#FF88\" is not a colour: write it like #FF8800, or reset to have none.", refusal(plain, "#FF88"))
+        assertEquals("Team \"Red Rockets\" has no colour.", refusal(plain, "reset"))
+        assertEquals("Team \"Red Rockets\" already has the colour #FF8800.", refusal(orangeTeam, "#FF8800"))
+        assertEquals("#00AA11", Team.formatColor(0x00AA11))
     }
 
     @Test
@@ -158,6 +186,7 @@ class TeamCommandsTest {
     private val white = TextColor.fromLegacyFormat(ChatFormatting.WHITE)
     private val gray = TextColor.fromLegacyFormat(ChatFormatting.GRAY)
     private val green = TextColor.fromLegacyFormat(ChatFormatting.GREEN)
+    private val orange = TextColor.fromRgb(0xFF8800)
     private val red = TextColor.fromLegacyFormat(ChatFormatting.RED)
 
     companion object {

@@ -2,6 +2,7 @@ package immersivequests.fabric
 
 import immersivequests.model.Emblem
 import immersivequests.model.QuestLibrary
+import immersivequests.model.Team
 import immersivequests.model.TeamInfo
 import immersivequests.model.TeamInvitation
 import immersivequests.network.AbandonQuestPayload
@@ -96,6 +97,9 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
         teamRefusal = null
         ClientPlayNetworking.send(TeamEmblemPayload(emblem))
     }
+
+    /** Leader only. [color] is RGB, like 0xFF8800, or null for none. */
+    fun setTeamColor(color: Int?) = request(Action.COLOR, color?.let(Team::formatColor).orEmpty())
 
     private fun request(action: Action, argument: String = "") {
         teamRefusal = null

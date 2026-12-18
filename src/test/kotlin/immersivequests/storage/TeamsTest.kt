@@ -128,6 +128,19 @@ class TeamsTest {
     }
 
     @Test
+    fun `colours are the same after saving and loading`() {
+        val red = teams.create("Red Rockets", leader)
+
+        assertTrue(teams.setColor(red.id, 0xFF8800))
+        assertFalse(teams.setColor(red.id, 0xFF8800))
+
+        val loaded = Teams.load(teams.save(CompoundTag(), RegistryAccess.EMPTY))
+        assertEquals(0xFF8800, loaded.byId(red.id)?.color)
+        assertTrue(loaded.setColor(red.id, null))
+        assertNull(loaded.byId(red.id)?.color)
+    }
+
+    @Test
     fun `a damaged emblem is dropped, not the team`() {
         val saved = teams.apply { create("Red Rockets", leader) }.save(CompoundTag(), RegistryAccess.EMPTY)
         saved.getList("teams", 10).getCompound(0).putIntArray("emblem", intArrayOf(1, 2, 3))

@@ -27,22 +27,44 @@ data class TeamPayload(val team: TeamInfo?, val invitations: List<TeamInvitation
             ByteBufCodecs.BOOL, TeamInfo.Member::online,
         ) { id, name, online -> TeamInfo.Member(id, name, online) }
 
-        private val TEAM: StreamCodec<ByteBuf, TeamInfo> = StreamCodec.composite(
-            UUIDUtil.STREAM_CODEC, TeamInfo::id,
-            ByteBufCodecs.STRING_UTF8, TeamInfo::name,
-            UUIDUtil.STREAM_CODEC, TeamInfo::leader,
-            MEMBER.apply(ByteBufCodecs.list()), TeamInfo::members,
-            MEMBER.apply(ByteBufCodecs.list()), TeamInfo::invited,
-            ByteBufCodecs.optional(TeamEmblemPayload.EMBLEM), { Optional.ofNullable(it.emblem) },
-        ) { id, name, leader, members, invited, emblem -> TeamInfo(id, name, leader, members, invited, emblem.orElse(null)) }
+        private val COLOR: StreamCodec<ByteBuf, Optional<Int>> = ByteBufCodecs.optional(ByteBufCodecs.INT)
+        private val EMBLEM = ByteBufCodecs.optional(TeamEmblemPayload.EMBLEM)
+        private val MEMBERS = MEMBER.apply(ByteBufCodecs.list())
+
+        // More fields than StreamCodec.composite takes
+        private val TEAM: StreamCodec<ByteBuf, TeamInfo> = StreamCodec.of(
+            { buffer, team ->
+                UUIDUtil.STREAM_CODEC.encode(buffer, team.id)
+                ByteBufCodecs.STRING_UTF8.encode(buffer, team.name)
+                UUIDUtil.STREAM_CODEC.encode(buffer, team.leader)
+                MEMBERS.encode(buffer, team.members)
+                MEMBERS.encode(buffer, team.invited)
+                EMBLEM.encode(buffer, Optional.ofNullable(team.emblem))
+                COLOR.encode(buffer, Optional.ofNullable(team.color))
+            },
+            { buffer ->
+                TeamInfo(
+                    UUIDUtil.STREAM_CODEC.decode(buffer),
+                    ByteBufCodecs.STRING_UTF8.decode(buffer),
+                    UUIDUtil.STREAM_CODEC.decode(buffer),
+                    MEMBERS.decode(buffer),
+                    MEMBERS.decode(buffer),
+                    EMBLEM.decode(buffer).orElse(null),
+                    COLOR.decode(buffer).orElse(null),
+                )
+            },
+        )
 
         private val INVITATION: StreamCodec<ByteBuf, TeamInvitation> = StreamCodec.composite(
             UUIDUtil.STREAM_CODEC, TeamInvitation::team,
             ByteBufCodecs.STRING_UTF8, TeamInvitation::name,
             ByteBufCodecs.STRING_UTF8, TeamInvitation::leader,
             UUIDUtil.STREAM_CODEC, TeamInvitation::leaderId,
-            ByteBufCodecs.optional(TeamEmblemPayload.EMBLEM), { Optional.ofNullable(it.emblem) },
-        ) { team, name, leader, leaderId, emblem -> TeamInvitation(team, name, leader, leaderId, emblem.orElse(null)) }
+            EMBLEM, { Optional.ofNullable(it.emblem) },
+            COLOR, { Optional.ofNullable(it.color) },
+        ) { team, name, leader, leaderId, emblem, color ->
+            TeamInvitation(team, name, leader, leaderId, emblem.orElse(null), color.orElse(null))
+        }
 
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, TeamPayload> = StreamCodec.composite(
             ByteBufCodecs.optional(TEAM), { Optional.ofNullable(it.team) },

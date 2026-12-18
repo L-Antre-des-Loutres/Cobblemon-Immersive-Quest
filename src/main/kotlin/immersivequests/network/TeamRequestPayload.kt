@@ -35,6 +35,8 @@ data class TeamRequestPayload(val action: Action, val argument: String = "") : C
         TRANSFER,
         /** The new team name. */
         RENAME,
+        /** The new colour, like `#FF8800`, or nothing to have none. */
+        COLOR,
     }
 
     override fun type() = TYPE

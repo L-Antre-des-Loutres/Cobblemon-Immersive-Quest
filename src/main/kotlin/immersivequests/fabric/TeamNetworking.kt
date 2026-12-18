@@ -78,6 +78,7 @@ object TeamNetworking {
                 if (request.action == Action.KICK) TeamCommands.kick(player, member, name) else TeamCommands.transfer(player, member, name)
             }
             Action.RENAME -> TeamCommands.rename(player, argument)
+            Action.COLOR -> TeamCommands.setColor(player, argument)
         }
         refuse(player, refusal)
     }
@@ -119,7 +120,7 @@ object TeamNetworking {
             TeamInfo.of(team, { TeamCommands.nameOf(server, it) }, { it != offline && server.playerList.getPlayer(it) != null })
         }
         val invitations = teams.invitationsOf(player.uuid).map {
-            TeamInvitation(it.id, it.name, TeamCommands.nameOf(server, it.leader), it.leader, it.emblem)
+            TeamInvitation(it.id, it.name, TeamCommands.nameOf(server, it.leader), it.leader, it.emblem, it.color)
         }
         send(player, TeamPayload(team, invitations))
     }
