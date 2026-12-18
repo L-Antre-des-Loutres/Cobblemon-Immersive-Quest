@@ -3,6 +3,7 @@ package immersivequests.storage
 import immersivequests.TestMinecraft
 import net.minecraft.core.RegistryAccess
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.StringTag
 import net.minecraft.nbt.Tag
 import net.minecraft.resources.ResourceLocation
@@ -76,6 +77,82 @@ class QuestProgressTest {
         assertEquals(setOf(id("first")), progress.acceptedBy(otherPlayer))
         // It can be accepted again
         assertTrue(progress.accept(player, id("first")))
+    }
+
+    @Test
+    fun `count stops at its target`() {
+        assertTrue(progress.add(player, id("side"), "apricorns", 2, 3))
+        assertTrue(progress.add(player, id("side"), "apricorns", 5, 3))
+        assertFalse(progress.add(player, id("side"), "apricorns", 1, 3))
+
+        assertEquals(mapOf("apricorns" to 3), progress.countsOf(player, id("side")))
+        assertTrue(progress.countsOf(otherPlayer, id("side")).isEmpty())
+    }
+
+    @Test
+    fun `abandoning clears counts`() {
+        progress.accept(player, id("side"))
+        progress.add(player, id("side"), "apricorns", 1, 3)
+
+        progress.abandon(player, id("side"))
+        progress.accept(player, id("side"))
+
+        assertTrue(progress.countsOf(player, id("side")).isEmpty())
+    }
+
+    @Test
+    fun `completing and resetting clear counts`() {
+        progress.add(player, id("first"), "talk", 1, 1)
+        progress.add(player, id("second"), "talk", 1, 1)
+        progress.add(player, id("third"), "talk", 1, 1)
+
+        progress.complete(player, id("first"))
+        assertTrue(progress.reset(player, id("second")))
+
+        assertEquals(setOf(id("third")), progress.countsBy(player).keys)
+        progress.reset(player)
+        assertTrue(progress.countsBy(player).isEmpty())
+    }
+
+    @Test
+    fun `old saves without counts still load`() {
+        val saved = CompoundTag()
+        val players = CompoundTag()
+        players.put(player.toString(), CompoundTag().apply {
+            put("completed", ListTag().apply { add(StringTag.valueOf(id("first").toString())) })
+        })
+        saved.put("players", players)
+
+        val loaded = QuestProgress.load(saved)
+
+        assertEquals(setOf(id("first")), loaded.completedBy(player))
+        assertTrue(loaded.countsBy(player).isEmpty())
+    }
+
+    @Test
+    fun `counts are the same after saving and loading`() {
+        progress.add(player, id("side"), "apricorns", 2, 3)
+        progress.add(player, id("lake/side"), "talk", 1, 1)
+
+        val loaded = QuestProgress.load(progress.save(CompoundTag(), RegistryAccess.EMPTY))
+
+        assertEquals(mapOf(id("side") to mapOf("apricorns" to 2), id("lake/side") to mapOf("talk" to 1)), loaded.countsBy(player))
+    }
+
+    @Test
+    fun `counting and completing are announced once`() {
+        val counted = mutableListOf<String>()
+        val completed = mutableListOf<ResourceLocation>()
+        progress.onCounted = { _, quest, name, count -> counted += "${quest.path}/$name=$count" }
+        progress.onCompleted = { _, quest -> completed += quest }
+
+        progress.add(player, id("side"), "apricorns", 3, 3)
+        progress.add(player, id("side"), "apricorns", 1, 3)
+        progress.complete(player, id("first"))
+        progress.complete(player, listOf(id("first"), id("second")))
+
+        assertEquals(listOf("side/apricorns=3"), counted)
+        assertEquals(listOf(id("first"), id("second")), completed)
     }
 
     @Test

@@ -22,7 +22,10 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
     /** The quests the player has completed on that server. */
     private var completed = emptySet<ResourceLocation>()
 
-    private fun updateScreen(client: Minecraft) = (client.screen as? QuestInterfaceScreen)?.update(library, completed)
+    /** The player's counts in tasks and steps, by quest then by name. */
+    private var counts = emptyMap<ResourceLocation, Map<String, Int>>()
+
+    private fun updateScreen(client: Minecraft) = (client.screen as? QuestInterfaceScreen)?.update(library, completed, counts)
 
     private fun abandon(quest: ResourceLocation) = ClientPlayNetworking.send(AbandonQuestPayload(quest))
 
@@ -35,16 +38,18 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
         }
         ClientPlayNetworking.registerGlobalReceiver(QuestProgressPayload.TYPE) { payload, context ->
             completed = payload.completed
+            counts = payload.counts
             updateScreen(context.client())
         }
         ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
             library = NO_QUESTS
             completed = emptySet()
+            counts = emptyMap()
         }
 
         ClientTickEvents.END_CLIENT_TICK.register { client ->
             while (QuestInterfaceScreen.OPEN_KEY.consumeClick()) {
-                if (client.screen == null) client.setScreen(QuestInterfaceScreen(library, completed, ::abandon))
+                if (client.screen == null) client.setScreen(QuestInterfaceScreen(library, completed, counts, ::abandon))
             }
         }
     }

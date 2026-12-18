@@ -3,6 +3,8 @@ package immersivequests.screen
 import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.blaze3d.systems.RenderSystem
 import immersivequests.ImmersiveQuests
+import immersivequests.model.ObjectiveState
+import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
 import net.minecraft.Util
 import net.minecraft.client.KeyMapping
@@ -20,6 +22,8 @@ import kotlin.math.sign
 class QuestInterfaceScreen(
     private var library: QuestLibrary,
     private var completed: Set<ResourceLocation>,
+    /** The player's counts in tasks and steps, by quest then by name. */
+    private var counts: Map<ResourceLocation, Map<String, Int>>,
     /** Asks the server, which sends the quests again once it is done. */
     private val abandon: (ResourceLocation) -> Unit,
 ) : Screen(ImmersiveQuests.message("interface.title")) {
@@ -91,9 +95,10 @@ class QuestInterfaceScreen(
     }
 
     /** New quests or progress from the server while the screen is open. What was selected stays selected if it is still there. */
-    fun update(library: QuestLibrary, completed: Set<ResourceLocation>) {
+    fun update(library: QuestLibrary, completed: Set<ResourceLocation>, counts: Map<ResourceLocation, Map<String, Int>>) {
         this.library = library
         this.completed = completed
+        this.counts = counts
         quest = library.quests.find { it.id == quest?.id } ?: library.activeQuest(completed) ?: library.story.lastOrNull()
         chapter = library.chapters.find { it.id == chapter?.id } ?: library.chapters.find { it.id == quest?.chapter } ?: library.chapters.firstOrNull()
         val stillThere = library.sideQuests.find { it.id == sideQuest?.id }
@@ -285,14 +290,48 @@ class QuestInterfaceScreen(
         graphics.enableScissor(x, y - ICON_RISE, x + textWidth, top + COLUMN_TOP + COLUMN_HEIGHT - PADDING)
         graphics.drawWordWrap(font, title, x, y - scroll, titleWidth, TEXT)
         graphics.drawIcon(if (shown.id in completed) CHECKMARK else PENDING, x + textWidth - ICON_WIDTH, y - scroll - ICON_RISE)
-        graphics.drawWordWrap(font, shown.text, x, y - scroll + titleHeight + PADDING, textWidth, TEXT)
+        val textY = y - scroll + titleHeight + PADDING
+        graphics.drawWordWrap(font, shown.text, x, textY, textWidth, TEXT)
+        objectives(shown, x, textY + font.wordWrapHeight(shown.text, textWidth), graphics)
         graphics.disableScissor()
     }
 
     private fun detailsHeight(): Int {
         val shown = shown ?: return 0
         val title = shown.title.copy().withStyle { it.withBold(true) }
-        return font.wordWrapHeight(title, titleWidth) + PADDING + font.wordWrapHeight(shown.text, textWidth)
+        val height = font.wordWrapHeight(title, titleWidth) + PADDING + font.wordWrapHeight(shown.text, textWidth)
+        return height + objectives(shown, 0, 0, null)
+    }
+
+    /** Draws the tasks, then the steps, below the story, if [graphics] is given. Returns how much room they take. */
+    private fun objectives(quest: Quest, x: Int, y: Int, graphics: GuiGraphics?): Int {
+        if (quest.objectives.isEmpty()) return 0
+        val questCounts = counts[quest.id].orEmpty()
+        val questCompleted = quest.id in completed
+        val width = textWidth - ICON_WIDTH - PADDING
+        var lineY = y + PADDING
+        quest.objectives.forEachIndexed { index, objective ->
+            val state = quest.stateOf(objective, questCounts, questCompleted)
+            val done = state == ObjectiveState.DONE
+            val text = if (objective.count > 1) {
+                val count = if (done) objective.count else (questCounts[objective.id] ?: 0).coerceAtMost(objective.count)
+                ImmersiveQuests.message("interface.counter", objective.text, count, objective.count)
+            } else objective.text
+            val colour = when (state) {
+                ObjectiveState.DONE -> COMPLETED_TEXT
+                ObjectiveState.CURRENT -> TEXT
+                ObjectiveState.WAITING -> LOCKED_TEXT
+            }
+            if (graphics != null) {
+                if (objective in quest.tasks) graphics.drawIcon(if (done) BOX_TICKED else BOX_UNTICKED, x, lineY - ICON_RISE)
+                else graphics.drawCenteredString(font, STEP_DASH, x + ICON_WIDTH / 2, lineY, colour)
+                graphics.drawWordWrap(font, text, x + ICON_WIDTH + PADDING, lineY, width, colour)
+            }
+            // Room for the icon, which is taller than one line of text
+            val lineHeight = maxOf(font.wordWrapHeight(text, width), ICON_HEIGHT - ICON_RISE)
+            lineY += lineHeight + if (index < quest.objectives.lastIndex) OBJECTIVE_GAP else 0
+        }
+        return lineY - y
     }
 
     /** Draws the columns [fromX, fromX + fromWidth) of a full-size image, stretched to [toX, toX + toWidth). */
@@ -349,6 +388,8 @@ class QuestInterfaceScreen(
 
         internal val CHECKMARK = ImmersiveQuests.id("textures/gui/icon_checkmark.png")
         private val PENDING = ImmersiveQuests.id("textures/gui/icon_pending.png")
+        private val BOX_TICKED = ImmersiveQuests.id("textures/gui/box_ticked.png")
+        private val BOX_UNTICKED = ImmersiveQuests.id("textures/gui/box_unticked.png")
         private val BACKGROUND = ImmersiveQuests.id("textures/gui/tablet_quest_menu/quest_background.png")
         private val HANDLE_PART = ImmersiveQuests.id("textures/gui/tablet_pieces/tablet_border_handle_part.png")
         private val RIGHT_PART = ImmersiveQuests.id("textures/gui/tablet_pieces/tablet_border_right_part.png")
@@ -388,6 +429,10 @@ class QuestInterfaceScreen(
         internal const val ICON_WIDTH = 10
         private const val ICON_HEIGHT = 14
         private const val ICON_RISE = 3
+
+        // Before each step, in place of a task's box. A sign, not a message, so it is not in the lang file
+        private const val STEP_DASH = "-"
+        private const val OBJECTIVE_GAP = 3
 
         internal const val TEXT = 0xFFFFFFFF.toInt()
         internal const val FADED_TEXT = 0xFFB5D3DC.toInt()

@@ -2,6 +2,9 @@ package immersivequests.network
 
 import immersivequests.ImmersiveQuests
 import immersivequests.model.Chapter
+import immersivequests.model.CompleteAt
+import immersivequests.model.Objective
+import io.netty.buffer.ByteBuf
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
 import net.minecraft.network.RegistryFriendlyByteBuf
@@ -36,10 +39,25 @@ data class QuestLibraryPayload(val library: QuestLibrary) : CustomPacketPayload 
             ByteBufCodecs.BOOL, Quest::locked,
         ) { id, title, text, chapter, order, locked -> Quest(id, title, text, chapter.orElse(null), order, locked = locked) }
 
+        // Goals stay on the server: the player only sees the text
+        private val OBJECTIVE: StreamCodec<RegistryFriendlyByteBuf, Objective> = StreamCodec.composite(
+            ByteBufCodecs.STRING_UTF8, Objective::id,
+            ComponentSerialization.STREAM_CODEC, Objective::text,
+            ByteBufCodecs.VAR_INT, Objective::count,
+        ) { id, text, count -> Objective(id, text, count = count) }
+
+        private val COMPLETE_AT: StreamCodec<ByteBuf, CompleteAt> =
+            ByteBufCodecs.VAR_INT.map({ CompleteAt.entries[it] }, { it.ordinal })
+
         private val QUEST: StreamCodec<RegistryFriendlyByteBuf, Quest> = StreamCodec.composite(
             QUEST_START, { it },
             ByteBufCodecs.BOOL, Quest::canAbandon,
-        ) { quest, canAbandon -> quest.copy(canAbandon = canAbandon) }
+            OBJECTIVE.apply(ByteBufCodecs.list()), Quest::tasks,
+            OBJECTIVE.apply(ByteBufCodecs.list()), Quest::steps,
+            COMPLETE_AT, Quest::completeAt,
+        ) { quest, canAbandon, tasks, steps, completeAt ->
+            quest.copy(canAbandon = canAbandon, tasks = tasks, steps = steps, completeAt = completeAt)
+        }
 
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, QuestLibraryPayload> = StreamCodec.composite(
             CHAPTER.apply(ByteBufCodecs.list()), { it.library.chapters },

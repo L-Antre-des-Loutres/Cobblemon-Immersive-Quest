@@ -5,7 +5,9 @@ import com.mojang.brigadier.ParseResults
 import com.mojang.brigadier.suggestion.SuggestionsBuilder
 import immersivequests.ImmersiveQuests
 import immersivequests.TestMinecraft
+import immersivequests.goal.QuestTicker
 import immersivequests.model.Chapter
+import immersivequests.model.Objective
 import immersivequests.model.LoadProblem
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
@@ -315,6 +317,38 @@ class QuestCommandsTest {
     }
 
     @Test
+    fun `progress of one chapter lists tasks and steps`() {
+        val help = quest("help", "Help", "chapter_1").copy(
+            tasks = listOf(
+                Objective("catch_water", Component.literal("Catch 2 Water-type Pokémon"), count = 2),
+                Objective("find_apricorns", Component.literal("Find 3 Apricorns"), count = 3),
+            ),
+            steps = listOf(Objective("talk", Component.literal("Talk to the Elder")), Objective("cave", Component.literal("Explore the cave"))),
+        )
+        val later = quest("later", "Later", "chapter_1").copy(tasks = listOf(Objective("task", Component.literal("Later task"))))
+        val library = QuestLibrary(listOf(chapter("chapter_1", "First")), listOf(help, later), emptyList())
+        val counts = mapOf(id("help") to mapOf("catch_water" to 2, "find_apricorns" to 1))
+        fun progress(chapter: String?) = QuestCommands.describeProgress("Red", emptySet(), library, "my_pack", chapter, counts = counts)
+
+        val lines = progress("chapter_1").drop(2).map { it.string to it.style.color }
+
+        val expected = listOf(
+            "- Help (my_pack:help): available" to null,
+            "  [x] Catch 2 Water-type Pokémon (2/2)" to ChatFormatting.GREEN,
+            "  [ ] Find 3 Apricorns (1/3)" to ChatFormatting.WHITE,
+            "  - Talk to the Elder" to ChatFormatting.WHITE,
+            "  - Explore the cave" to ChatFormatting.GRAY,
+            "- Later (my_pack:later): locked" to null,
+            // A quest the player cannot work on yet is gray
+            "  [ ] Later task" to ChatFormatting.GRAY,
+        )
+        assertEquals(expected.map { (text, color) -> text to color?.let(TextColor::fromLegacyFormat) }, lines.map { (text, color) ->
+            text to color.takeIf { !text.startsWith("- ") }
+        })
+        assertEquals(2, progress(null).size)
+    }
+
+    @Test
     fun `each quest state has its own color`() {
         val library = QuestLibrary(
             listOf(chapter("chapter_1", "First")),
@@ -363,6 +397,41 @@ class QuestCommandsTest {
         val lines = QuestCommands.describeProgress("Red", setOf(id("removed")), QuestLibrary(emptyList(), emptyList(), emptyList()))
 
         assertEquals(listOf("Progress of Red: 0/0 chapters", "- my_pack:removed (not loaded)"), lines.map { it.string })
+    }
+
+    @Test
+    fun `quest is only completed once its tasks and steps are done`() {
+        val side = quest("lost", "Lost", chapter = null).copy(steps = listOf(Objective("talk", Component.literal("Talk"))))
+        val library = QuestLibrary(emptyList(), listOf(side), emptyList())
+        fun refusal(counts: Map<String, Int>, force: Boolean = false) =
+            QuestCommands.refusal("Red", side, emptySet(), setOf(side.id), library, force, counts)?.string
+
+        assertEquals(
+            "Red has not done every task and step of \"Lost\" yet. Add \"force\" to the command to complete it anyway.",
+            refusal(emptyMap()),
+        )
+        assertNull(refusal(emptyMap(), force = true))
+        assertNull(refusal(mapOf("talk" to 1)))
+    }
+
+    @Test
+    fun `tick explains why nothing was ticked`() {
+        val step = Objective("cave", Component.literal("Explore the cave"))
+        val side = quest("lost", "Lost", chapter = null).copy(steps = listOf(step))
+        fun message(result: QuestTicker.Result) = QuestCommands.tickRefusal("Red", side, "cave", result)?.string
+
+        assertNull(message(QuestTicker.Result.TICKED))
+        assertEquals("\"Lost\" has no task or step named \"cave\".", message(QuestTicker.Result.UNKNOWN_NAME))
+        assertEquals("Red has already completed \"Lost\".", message(QuestTicker.Result.ALREADY_COMPLETED))
+        assertEquals(
+            "Red cannot work on \"Lost\" yet. Add \"force\" to the command to tick it anyway.",
+            message(QuestTicker.Result.NOT_WORKABLE),
+        )
+        assertEquals(
+            "Red has not reached step \"Explore the cave\" yet. Add \"force\" to the command to tick it anyway.",
+            message(QuestTicker.Result.NOT_CURRENT),
+        )
+        assertEquals("Red has already done \"Explore the cave\".", message(QuestTicker.Result.ALREADY_DONE))
     }
 
     @Test

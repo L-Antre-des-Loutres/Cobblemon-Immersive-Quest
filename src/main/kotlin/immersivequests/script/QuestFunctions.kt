@@ -4,6 +4,7 @@ import com.bedrockk.molang.runtime.MoParams
 import com.bedrockk.molang.runtime.value.MoValue
 import com.cobblemon.mod.common.api.molang.function.PlayerMoLangFunctions
 import immersivequests.ImmersiveQuests
+import immersivequests.goal.QuestTicker
 import immersivequests.loader.QuestManager
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
@@ -71,6 +72,7 @@ object QuestFunctions {
                     force || completed -> null
                     quest.chapter == null && quest.id !in progress().acceptedBy(player) -> "not_accepted"
                     !isAvailable(quest) -> "locked_quest"
+                    !quest.isFinished(progress().countsOf(player, quest.id)) -> "steps_not_done"
                     else -> null
                 }
                 if (problem == null) progress().complete(player, quest.id)
@@ -78,6 +80,25 @@ object QuestFunctions {
                     ImmersiveQuests.LOGGER.warn(ImmersiveQuests.message("script.$problem", quest.id.toString()).string)
                     false
                 }
+            },
+            // Then the task or step name, an optional amount, and true to also tick a quest that cannot be worked on yet,
+            // or a step that is not reached yet. A lone true after the name also forces. Returns false if nothing changed
+            function("immersivequests_tick") { quest, params ->
+                val name = if (params.contains(1)) params.get<MoValue>(1).asString() else ""
+                val third = if (params.contains(2)) params.get<MoValue>(2).asDouble() else null
+                // Scripts store true as 1, so a lone 1 also forces
+                val loneTrue = third == 1.0 && !params.contains(3)
+                val amount = if (third == null || loneTrue) 1 else third.toInt().coerceAtLeast(1)
+                val force = loneTrue || (params.contains(3) && params.get<MoValue>(3).asDouble() != 0.0)
+                val result = QuestTicker.tick(quest, name, amount, force, player, progress(), library())
+                if (result == QuestTicker.Result.UNKNOWN_NAME) {
+                    ImmersiveQuests.LOGGER.error(ImmersiveQuests.message("script.unknown_name", quest.id.toString(), name).string)
+                }
+                result == QuestTicker.Result.TICKED
+            },
+            // Lets an NPC complete a quest that ends at the NPC. Also true for a completed quest, whose counts are cleared
+            function("immersivequests_are_steps_completed") { quest, _ ->
+                quest.id in progress().completedBy(player) || quest.isFinished(progress().countsOf(player, quest.id))
             },
         )
     }
