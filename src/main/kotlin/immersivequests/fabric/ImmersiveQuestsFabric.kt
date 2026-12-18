@@ -3,6 +3,7 @@ package immersivequests.fabric
 import immersivequests.ImmersiveQuests
 import immersivequests.command.QuestCommands
 import immersivequests.goal.Announcements
+import immersivequests.goal.PokemonGoals
 import immersivequests.loader.QuestManager
 import immersivequests.model.Quest
 import immersivequests.network.AbandonQuestPayload
@@ -31,6 +32,7 @@ object ImmersiveQuestsFabric : ModInitializer {
         ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(QuestReloadListener)
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ -> QuestCommands.register(dispatcher) }
         QuestFunctions.register()
+        PokemonGoals.register()
 
         PayloadTypeRegistry.playS2C().register(QuestLibraryPayload.TYPE, QuestLibraryPayload.CODEC)
         PayloadTypeRegistry.playS2C().register(QuestProgressPayload.TYPE, QuestProgressPayload.CODEC)

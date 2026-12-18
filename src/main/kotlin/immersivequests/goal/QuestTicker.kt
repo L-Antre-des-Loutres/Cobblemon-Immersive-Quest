@@ -1,6 +1,7 @@
 package immersivequests.goal
 
 import immersivequests.model.CompleteAt
+import immersivequests.model.Goal
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
 import immersivequests.storage.QuestProgress
@@ -29,6 +30,23 @@ object QuestTicker {
         progress.add(player, quest.id, name, amount, objective.count)
         completeIfFinished(quest, player, progress)
         return Result.TICKED
+    }
+
+    /**
+     * Adds 1 to every task not done yet and every current step whose goal is of this [kind] and [matches] its Pokémon,
+     * in every quest the player can work on.
+     */
+    fun countGoal(kind: Goal.Kind, matches: (String) -> Boolean, player: UUID, progress: QuestProgress, library: QuestLibrary) {
+        library.quests.filter { canWorkOn(it, player, progress, library) }.forEach { quest ->
+            val counts = progress.countsOf(player, quest.id)
+            val workable = quest.tasks.filter { !quest.isDone(it, counts) } + listOfNotNull(quest.currentStep(counts))
+            val counted = workable.filter { objective ->
+                val goal = objective.goal
+                goal != null && goal.kind == kind && matches(goal.pokemon)
+            }
+            counted.forEach { progress.add(player, quest.id, it.id, 1, it.count) }
+            if (counted.isNotEmpty()) completeIfFinished(quest, player, progress)
+        }
     }
 
     /** A quest that ends at its last step is completed once every task and step is done. */

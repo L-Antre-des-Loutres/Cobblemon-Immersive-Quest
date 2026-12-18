@@ -4,6 +4,7 @@ import immersivequests.TestMinecraft
 import immersivequests.goal.QuestTicker.Result
 import immersivequests.model.Chapter
 import immersivequests.model.CompleteAt
+import immersivequests.model.Goal
 import immersivequests.model.Objective
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
@@ -83,6 +84,56 @@ class QuestTickerTest {
         assertFalse(atNpc.id in progress.completedBy(player))
         assertTrue(atNpc.isFinished(progress.countsOf(player, atNpc.id)))
     }
+
+    @Test
+    fun `one catch counts for every quest that can use it`() {
+        val pond = catcher("pond", tasks = listOf(water("water_task", 2)), steps = listOf(water("water_step")))
+        val lake = catcher("lake", tasks = listOf(water("water_task", 2)))
+        progress.accept(player, pond.id)
+        progress.accept(player, lake.id)
+
+        countWater(pond, lake)
+
+        assertEquals(mapOf("water_task" to 1, "water_step" to 1), progress.countsOf(player, pond.id))
+        assertEquals(mapOf("water_task" to 1), progress.countsOf(player, lake.id))
+    }
+
+    @Test
+    fun `a catch does not count for a waiting step or a quest that cannot be worked on`() {
+        val waiting = catcher("waiting", steps = listOf(Objective("talk", Component.literal("Talk")), water("water_step")))
+        val notAccepted = catcher("not_accepted", tasks = listOf(water("water_task")))
+        val locked = catcher("locked", tasks = listOf(water("water_task"))).copy(chapter = id("one"))
+        val unlocked = catcher("unlocked", tasks = listOf(water("water_task", 2))).copy(chapter = id("one"))
+        val otherGoal = catcher("other_goal", tasks = listOf(water("water_task").copy(goal = Goal(Goal.Kind.DEFEAT, "type=water"))))
+        progress.accept(player, waiting.id)
+        progress.accept(player, otherGoal.id)
+
+        // The story goes in the order of the list
+        countWater(waiting, notAccepted, unlocked, locked, otherGoal)
+
+        assertEquals(mapOf(id("unlocked") to mapOf("water_task" to 1)), progress.countsBy(player))
+    }
+
+    @Test
+    fun `a catch that finishes a quest completes it`() {
+        val pond = catcher("pond", tasks = listOf(water("water_task")))
+        progress.accept(player, pond.id)
+
+        countWater(pond)
+
+        assertTrue(pond.id in progress.completedBy(player))
+    }
+
+    private fun countWater(vararg quests: Quest) {
+        val library = QuestLibrary(listOf(Chapter(id("one"), Component.literal("One"), 0)), quests.toList(), emptyList())
+        QuestTicker.countGoal(Goal.Kind.CATCH, { it == "type=water" }, player, progress, library)
+    }
+
+    private fun catcher(name: String, tasks: List<Objective> = emptyList(), steps: List<Objective> = emptyList()) =
+        Quest(id(name), Component.literal(name), Component.literal("Story"), null, 0, tasks = tasks, steps = steps)
+
+    private fun water(name: String, count: Int = 1) =
+        Objective(name, Component.literal("Catch water"), Goal(Goal.Kind.CATCH, "type=water"), count)
 
     private fun tick(quest: Quest, name: String, amount: Int = 1, force: Boolean = false) =
         QuestTicker.tick(quest, name, amount, force, player, progress, library)
