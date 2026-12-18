@@ -4,7 +4,6 @@ import immersivequests.ImmersiveQuests
 import immersivequests.model.ObjectiveState
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
-import immersivequests.screen.QuestInterfaceScreen.Companion.CHECKMARK
 import immersivequests.screen.QuestInterfaceScreen.Companion.COLUMN_HEIGHT
 import immersivequests.screen.QuestInterfaceScreen.Companion.COLUMN_TOP
 import immersivequests.screen.QuestInterfaceScreen.Companion.COMPLETED_TEXT
@@ -182,7 +181,7 @@ class QuestPage(
         // Starts at the top of the icon, which is higher than the title
         graphics.enableScissor(x, y - ICON_RISE, x + textWidth, top + COLUMN_TOP + COLUMN_HEIGHT - PADDING)
         graphics.drawWordWrap(font, title, x, y - scroll, titleWidth, TEXT)
-        graphics.drawIcon(if (shown.id in completed) CHECKMARK else PENDING, x + textWidth - ICON_WIDTH, y - scroll - ICON_RISE)
+        graphics.drawIcon(if (shown.id in completed) Icons.CHECKMARK else Icons.PENDING, x + textWidth - ICON_WIDTH, y - scroll - ICON_RISE)
         val textY = y - scroll + titleHeight + PADDING
         graphics.drawWordWrap(font, shown.text, x, textY, textWidth, TEXT)
         objectives(shown, x, textY + font.wordWrapHeight(shown.text, textWidth), graphics)
@@ -216,7 +215,7 @@ class QuestPage(
                 ObjectiveState.WAITING -> LOCKED_TEXT
             }
             if (graphics != null) {
-                if (objective in quest.tasks) graphics.drawIcon(if (done) BOX_TICKED else BOX_UNTICKED, x, lineY - ICON_RISE)
+                if (objective in quest.tasks) graphics.drawIcon(if (done) Icons.BOX_TICKED else Icons.BOX_UNTICKED, x, lineY - ICON_RISE)
                 else graphics.drawCenteredString(font, STEP_DASH, x + ICON_WIDTH / 2, lineY, colour)
                 graphics.drawWordWrap(font, text, x + ICON_WIDTH + PADDING, lineY, width, colour)
             }
@@ -239,9 +238,6 @@ class QuestPage(
     companion object {
         private const val FOLDER = "tablet_quest_menu"
         private val BACKGROUND = ImmersiveQuests.id("textures/gui/$FOLDER/quest_background.png")
-        private val PENDING = ImmersiveQuests.id("textures/gui/icon_pending.png")
-        private val BOX_TICKED = ImmersiveQuests.id("textures/gui/box_ticked.png")
-        private val BOX_UNTICKED = ImmersiveQuests.id("textures/gui/box_unticked.png")
 
         private val CHAPTERS = RowColumn(LEFT_LIST.x, LEFT_LIST.width, "chapter", FOLDER)
         private val QUESTS = RowColumn(175, 106, "quest", FOLDER)
