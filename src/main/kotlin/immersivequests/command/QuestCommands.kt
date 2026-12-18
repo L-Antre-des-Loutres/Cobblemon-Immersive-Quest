@@ -14,6 +14,7 @@ import immersivequests.ImmersiveQuests
 import immersivequests.goal.QuestTicker
 import immersivequests.loader.QuestManager
 import immersivequests.model.Chapter
+import immersivequests.model.ObjectiveState
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
 import immersivequests.model.QuestLibrary.Companion.SIDE_QUESTS
@@ -345,7 +346,7 @@ object QuestCommands {
         val progress = QuestProgress.of(source.server)
         return players(context).sumOf { player ->
             val completed = progress.completedBy(player.id)
-            describeProgress(player.name, completed, library, pack, chapter, progress.acceptedBy(player.id))
+            describeProgress(player.name, completed, library, pack, chapter, progress.acceptedBy(player.id), progress.countsBy(player.id))
                 .forEach { line -> source.sendSuccess({ line }, false) }
             selected.count { it.id in completed }
         }
@@ -404,6 +405,7 @@ object QuestCommands {
         pack: String? = null,
         chapter: String? = null,
         accepted: Set<ResourceLocation> = emptySet(),
+        counts: Map<ResourceLocation, Map<String, Int>> = emptyMap(),
     ): List<Component> = buildList {
         val selected = library.from(pack, chapter)
         val unlocked = (library.visibleTo(completed).quests.filter { !it.locked } + library.sideQuests).map { it.id }.toSet()
@@ -423,6 +425,9 @@ object QuestCommands {
                     else -> "locked" to ChatFormatting.GRAY
                 }
                 add(describe(quest).append(": ").append(ImmersiveQuests.message("progress.state_$state").withStyle(color)))
+                // A quest the player cannot work on yet shows its tasks and steps in gray
+                val workable = quest.id in completed || quest.id in accepted || (quest.chapter != null && quest.id in unlocked)
+                addAll(describeObjectives(quest, counts[quest.id].orEmpty(), quest.id in completed, workable))
             }
         }
 
@@ -444,6 +449,28 @@ object QuestCommands {
             add(ImmersiveQuests.message("progress.not_loaded", it.toString()).withStyle(ChatFormatting.GRAY))
         }
     }
+
+    /** `[x]` and `[ ]` for tasks, `-` for steps, green when done, white when being worked on, gray when not reached yet. */
+    private fun describeObjectives(quest: Quest, counts: Map<String, Int>, completed: Boolean, workable: Boolean) =
+        quest.objectives.map { objective ->
+            val state = quest.stateOf(objective, counts, completed)
+            val done = state == ObjectiveState.DONE
+            val text = if (objective.count > 1) {
+                val count = if (done) objective.count else (counts[objective.id] ?: 0).coerceAtMost(objective.count)
+                ImmersiveQuests.message("progress.counter", objective.text, count, objective.count)
+            } else objective.text
+            val key = when {
+                objective !in quest.tasks -> "progress.step"
+                done -> "progress.task_done"
+                else -> "progress.task"
+            }
+            val color = when {
+                done -> ChatFormatting.GREEN
+                state == ObjectiveState.CURRENT && workable -> ChatFormatting.WHITE
+                else -> ChatFormatting.GRAY
+            }
+            ImmersiveQuests.message(key, text).withStyle(color)
+        }
 
     private fun describe(chapter: Chapter): MutableComponent =
         Component.empty().append(chapter.title).append(" (${chapter.id})")

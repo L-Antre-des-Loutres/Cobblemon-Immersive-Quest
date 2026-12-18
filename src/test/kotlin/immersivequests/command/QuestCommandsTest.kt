@@ -317,6 +317,38 @@ class QuestCommandsTest {
     }
 
     @Test
+    fun `progress of one chapter lists tasks and steps`() {
+        val help = quest("help", "Help", "chapter_1").copy(
+            tasks = listOf(
+                Objective("catch_water", Component.literal("Catch 2 Water-type Pokémon"), count = 2),
+                Objective("find_apricorns", Component.literal("Find 3 Apricorns"), count = 3),
+            ),
+            steps = listOf(Objective("talk", Component.literal("Talk to the Elder")), Objective("cave", Component.literal("Explore the cave"))),
+        )
+        val later = quest("later", "Later", "chapter_1").copy(tasks = listOf(Objective("task", Component.literal("Later task"))))
+        val library = QuestLibrary(listOf(chapter("chapter_1", "First")), listOf(help, later), emptyList())
+        val counts = mapOf(id("help") to mapOf("catch_water" to 2, "find_apricorns" to 1))
+        fun progress(chapter: String?) = QuestCommands.describeProgress("Red", emptySet(), library, "my_pack", chapter, counts = counts)
+
+        val lines = progress("chapter_1").drop(2).map { it.string to it.style.color }
+
+        val expected = listOf(
+            "- Help (my_pack:help): available" to null,
+            "  [x] Catch 2 Water-type Pokémon (2/2)" to ChatFormatting.GREEN,
+            "  [ ] Find 3 Apricorns (1/3)" to ChatFormatting.WHITE,
+            "  - Talk to the Elder" to ChatFormatting.WHITE,
+            "  - Explore the cave" to ChatFormatting.GRAY,
+            "- Later (my_pack:later): locked" to null,
+            // A quest the player cannot work on yet is gray
+            "  [ ] Later task" to ChatFormatting.GRAY,
+        )
+        assertEquals(expected.map { (text, color) -> text to color?.let(TextColor::fromLegacyFormat) }, lines.map { (text, color) ->
+            text to color.takeIf { !text.startsWith("- ") }
+        })
+        assertEquals(2, progress(null).size)
+    }
+
+    @Test
     fun `each quest state has its own color`() {
         val library = QuestLibrary(
             listOf(chapter("chapter_1", "First")),
