@@ -42,6 +42,7 @@
   "cobblemon_immersive_quests.problem.not_for_story_quests": "a story quest cannot have \"%s\"",
   "cobblemon_immersive_quests.problem.unknown_action": "this dialogue uses \"%s\", which is not a quest action",
   "cobblemon_immersive_quests.problem.unknown_chapter": "chapter \"%s\" does not exist",
+  "cobblemon_immersive_quests.problem.unknown_name": "this dialogue uses task or step \"%s\" of \"%s\", which does not exist",
   "cobblemon_immersive_quests.problem.unknown_quest": "this dialogue uses quest \"%s\", which is not loaded",
   "cobblemon_immersive_quests.problem.unreadable_file": "could not be read: %s",
 
@@ -84,8 +85,10 @@
 
   "cobblemon_immersive_quests.script.locked_quest": "Dialogue script: \"%s\" was not completed, because the player has not unlocked it.",
   "cobblemon_immersive_quests.script.not_accepted": "Dialogue script: \"%s\" was not completed, because the player has not accepted it.",
+  "cobblemon_immersive_quests.script.steps_not_done": "Dialogue script: \"%s\" was not completed, because the player has not done every task and step.",
   "cobblemon_immersive_quests.script.story_quest": "Dialogue script: \"%s\" was not accepted, because it is not a side quest.",
   "cobblemon_immersive_quests.script.story_quest_abandon": "Dialogue script: \"%s\" was not abandoned, because it is not a side quest.",
+  "cobblemon_immersive_quests.script.unknown_name": "Dialogue script: \"%s\" has no task or step named \"%s\".",
   "cobblemon_immersive_quests.script.unknown_quest": "Dialogue script: %s was used with \"%s\", which is not a loaded quest.",
 
   "cobblemon_immersive_quests.warning.several_stories": "Warning: main story chapters come from several datapacks (%s). They will work, but won't be shown separately."

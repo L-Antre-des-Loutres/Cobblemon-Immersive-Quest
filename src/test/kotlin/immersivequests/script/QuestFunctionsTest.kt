@@ -6,6 +6,8 @@ import com.cobblemon.mod.common.api.molang.MoLangFunctions.addFunctions
 import immersivequests.ImmersiveQuests
 import immersivequests.TestMinecraft
 import immersivequests.model.Chapter
+import immersivequests.model.CompleteAt
+import immersivequests.model.Objective
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
 import immersivequests.storage.QuestProgress
@@ -31,7 +33,7 @@ class QuestFunctionsTest {
     private val player = UUID.randomUUID()
     private val library = QuestLibrary(
         listOf(Chapter(id("one"), Component.literal("One"), 0)),
-        listOf(quest("first"), quest("second"), quest("side").copy(chapter = null), quest("kept").copy(chapter = null, canAbandon = false)),
+        listOf(quest("first"), quest("second"), quest("side").copy(chapter = null), quest("kept").copy(chapter = null, canAbandon = false), errand),
         emptyList(),
     )
 
@@ -153,6 +155,55 @@ class QuestFunctionsTest {
         assertEquals(expected, logged)
         assertTrue(progress.completedBy(player).isEmpty())
     }
+
+    @Test
+    fun `tick counts and the check sees it`() {
+        assertFalse(run("immersivequests_tick('my_pack:errand', 'talk')"))
+        assertTrue(run("immersivequests_tick('my_pack:errand', 'talk', 1, true)"))
+        run("immersivequests_accept_quest('my_pack:errand')")
+        assertFalse(run("immersivequests_are_steps_completed('my_pack:errand')"))
+
+        assertTrue(run("immersivequests_tick('my_pack:errand', 'gather', 2)"))
+        assertFalse(run("immersivequests_tick('my_pack:errand', 'gather')"))
+        assertEquals(mapOf("talk" to 1, "gather" to 2), progress.countsOf(player, id("errand")))
+        assertTrue(run("immersivequests_are_steps_completed('my_pack:errand')"))
+        // It ends at an NPC, so the conversation completes it
+        assertTrue(progress.completedBy(player).isEmpty())
+        assertTrue(logged.isEmpty())
+    }
+
+    @Test
+    fun `quest without tasks or steps, or already completed, has its steps completed`() {
+        assertTrue(run("immersivequests_are_steps_completed('my_pack:side')"))
+
+        run("immersivequests_complete_quest('my_pack:errand', true)")
+        assertTrue(run("immersivequests_are_steps_completed('my_pack:errand')"))
+    }
+
+    @Test
+    fun `complete_quest refuses unfinished steps unless forced`() {
+        run("immersivequests_accept_quest('my_pack:errand')")
+
+        assertFalse(run("immersivequests_complete_quest('my_pack:errand')"))
+        val expected = "Dialogue script: \"my_pack:errand\" was not completed, because the player has not done every task and step."
+        assertEquals(listOf(expected), logged)
+        assertTrue(run("immersivequests_complete_quest('my_pack:errand', true)"))
+    }
+
+    @Test
+    fun `tick with an unknown name is reported`() {
+        run("immersivequests_accept_quest('my_pack:errand')")
+
+        assertFalse(run("immersivequests_tick('my_pack:errand', 'typo')"))
+        assertEquals(listOf("Dialogue script: \"my_pack:errand\" has no task or step named \"typo\"."), logged)
+    }
+
+    private val errand get() = quest("errand").copy(
+        chapter = null,
+        tasks = listOf(Objective("gather", Component.literal("Gather"), count = 2)),
+        steps = listOf(Objective("talk", Component.literal("Talk"))),
+        completeAt = CompleteAt.NPC,
+    )
 
     private fun run(script: String): Boolean {
         val runtime = MoLangRuntime()
