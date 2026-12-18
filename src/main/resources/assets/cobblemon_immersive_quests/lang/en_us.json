@@ -1,4 +1,6 @@
 {
+  "cobblemon_immersive_quests.announce.count": "%s (%s/%s)",
+  "cobblemon_immersive_quests.announce.quest_completed": "Quest completed: %s",
   "cobblemon_immersive_quests.interface.abandon": "Abandon",
   "cobblemon_immersive_quests.interface.abandon_confirm": "Confirm?",
   "cobblemon_immersive_quests.interface.counter": "%s (%s/%s)",
