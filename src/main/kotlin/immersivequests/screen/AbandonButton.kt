@@ -7,7 +7,7 @@ import net.minecraft.client.gui.components.AbstractButton
 import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.client.sounds.SoundManager
 
-/** Abandons the selected side quest, after a second click to confirm. Text only until it has its own image. */
+/** Abandons the selected side quest, after a second click to confirm. Text only, like the tab names. */
 class AbandonButton(
     right: Int,
     y: Int,
