@@ -2,6 +2,7 @@ package immersivequests.fabric
 
 import immersivequests.ImmersiveQuests
 import immersivequests.command.QuestCommands
+import immersivequests.command.TeamCommands
 import immersivequests.goal.Announcements
 import immersivequests.goal.PokemonGoals
 import immersivequests.loader.QuestManager
@@ -30,7 +31,10 @@ import java.util.UUID
 object ImmersiveQuestsFabric : ModInitializer {
     override fun onInitialize() {
         ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(QuestReloadListener)
-        CommandRegistrationCallback.EVENT.register { dispatcher, _, _ -> QuestCommands.register(dispatcher) }
+        CommandRegistrationCallback.EVENT.register { dispatcher, _, _ ->
+            QuestCommands.register(dispatcher)
+            TeamCommands.register(dispatcher)
+        }
         QuestFunctions.register()
         PokemonGoals.register()
 

@@ -147,7 +147,9 @@ class QuestProgress : SavedData() {
         private const val COMPLETED = "completed"
         private const val COUNTS = "counts"
 
-        // No data fixer: those only update Minecraft's own files
+        // No data fixer: those only update Minecraft's own files.
+        // Minecraft accepts null there, but the mark saying so is lost in the renamed game files
+        @Suppress("NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
         private val FACTORY = Factory(::QuestProgress, { tag, _ -> load(tag) }, null)
 
         /** The progress of every player in the world, loaded the first time it is needed. */

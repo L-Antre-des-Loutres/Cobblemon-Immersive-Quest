@@ -12,13 +12,10 @@ import immersivequests.model.LoadProblem
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
 import net.minecraft.ChatFormatting
-import net.minecraft.commands.CommandSource
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.TextColor
 import net.minecraft.resources.ResourceLocation
-import net.minecraft.world.phys.Vec2
-import net.minecraft.world.phys.Vec3
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -579,12 +576,9 @@ class QuestCommandsTest {
     private fun parse(command: String, permission: Int): ParseResults<CommandSourceStack> {
         val dispatcher = CommandDispatcher<CommandSourceStack>()
         QuestCommands.register(dispatcher)
-        return dispatcher.parse("immersivequests $command", source(permission))
+        return dispatcher.parse("immersivequests $command", TestMinecraft.commandSource(permission))
     }
 
-    private fun source(permission: Int) = CommandSourceStack(
-        CommandSource.NULL, Vec3.ZERO, Vec2.ZERO, null, permission, "Test", Component.literal("Test"), null, null,
-    )
 
     private fun chapter(name: String, title: String, pack: String = "my_pack") =
         Chapter(id(name, pack), Component.literal(title), 0)
