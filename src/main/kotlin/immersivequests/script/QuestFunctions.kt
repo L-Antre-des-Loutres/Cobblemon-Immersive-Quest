@@ -82,11 +82,14 @@ object QuestFunctions {
                 }
             },
             // Then the task or step name, an optional amount, and true to also tick a quest that cannot be worked on yet,
-            // or a step that is not reached yet. Returns false if nothing changed
+            // or a step that is not reached yet. A lone true after the name also forces. Returns false if nothing changed
             function("immersivequests_tick") { quest, params ->
                 val name = if (params.contains(1)) params.get<MoValue>(1).asString() else ""
-                val amount = if (params.contains(2)) params.get<MoValue>(2).asDouble().toInt().coerceAtLeast(1) else 1
-                val force = params.contains(3) && params.get<MoValue>(3).asDouble() != 0.0
+                val third = if (params.contains(2)) params.get<MoValue>(2).asDouble() else null
+                // Scripts store true as 1, so a lone 1 also forces
+                val loneTrue = third == 1.0 && !params.contains(3)
+                val amount = if (third == null || loneTrue) 1 else third.toInt().coerceAtLeast(1)
+                val force = loneTrue || (params.contains(3) && params.get<MoValue>(3).asDouble() != 0.0)
                 val result = QuestTicker.tick(quest, name, amount, force, player, progress(), library())
                 if (result == QuestTicker.Result.UNKNOWN_NAME) {
                     ImmersiveQuests.LOGGER.error(ImmersiveQuests.message("script.unknown_name", quest.id.toString(), name).string)

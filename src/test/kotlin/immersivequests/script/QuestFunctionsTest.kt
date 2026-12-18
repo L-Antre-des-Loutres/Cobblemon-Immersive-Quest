@@ -173,6 +173,14 @@ class QuestFunctionsTest {
     }
 
     @Test
+    fun `a lone true forces the tick, other numbers are amounts`() {
+        assertFalse(run("immersivequests_tick('my_pack:errand', 'gather', 2)"))
+        assertTrue(run("immersivequests_tick('my_pack:errand', 'talk', true)"))
+
+        assertEquals(mapOf("talk" to 1), progress.countsOf(player, id("errand")))
+    }
+
+    @Test
     fun `quest without tasks or steps, or already completed, has its steps completed`() {
         assertTrue(run("immersivequests_are_steps_completed('my_pack:side')"))
 
