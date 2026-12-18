@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Component
 
 /**
  * A button of the tablet's menu: Quests, Teams or Settings. Its image is part of the images of the tabs.
- * None of them does anything yet. [label] is written on it, or shown on hover when [tooltip] is true, for an icon.
+ * [label] is written on it, or shown on hover when [tooltip] is true, for an icon.
  */
 class MenuButton(
     x: Int,
@@ -19,12 +19,13 @@ class MenuButton(
     height: Int,
     label: Component,
     tooltip: Boolean = false,
+    private val press: () -> Unit = {},
 ) : AbstractButton(x, y, width, height, if (tooltip) Component.empty() else label) {
     init {
         if (tooltip) setTooltip(Tooltip.create(label))
     }
 
-    override fun onPress() {}
+    override fun onPress() = press()
 
     override fun renderWidget(graphics: GuiGraphics, mouseX: Int, mouseY: Int, delta: Float) {
         // Centred, or scrolling sideways when a translation is too long
