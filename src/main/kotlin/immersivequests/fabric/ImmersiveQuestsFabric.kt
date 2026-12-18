@@ -3,6 +3,7 @@ package immersivequests.fabric
 import immersivequests.ImmersiveQuests
 import immersivequests.command.QuestCommands
 import immersivequests.loader.QuestManager
+import immersivequests.network.AbandonQuestPayload
 import immersivequests.network.QuestLibraryPayload
 import immersivequests.network.QuestProgressPayload
 import immersivequests.script.QuestFunctions
@@ -28,6 +29,8 @@ object ImmersiveQuestsFabric : ModInitializer {
 
         PayloadTypeRegistry.playS2C().register(QuestLibraryPayload.TYPE, QuestLibraryPayload.CODEC)
         PayloadTypeRegistry.playS2C().register(QuestProgressPayload.TYPE, QuestProgressPayload.CODEC)
+        PayloadTypeRegistry.playC2S().register(AbandonQuestPayload.TYPE, AbandonQuestPayload.CODEC)
+        ServerPlayNetworking.registerGlobalReceiver(AbandonQuestPayload.TYPE) { payload, context -> abandon(context.player(), payload) }
         ServerPlayConnectionEvents.JOIN.register { handler, _, _ -> sendQuests(handler.player) }
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register { server, _, _ -> server.playerList.players.forEach(::sendQuests) }
         ServerLifecycleEvents.SERVER_STARTED.register { server ->
@@ -44,6 +47,13 @@ object ImmersiveQuestsFabric : ModInitializer {
         val completed = progress.completedBy(player.uuid).toSet()
         send(player, QuestLibraryPayload(QuestManager.library.sentTo(progress.acceptedBy(player.uuid), completed)))
         send(player, QuestProgressPayload(completed))
+    }
+
+    /** Asked from the Quest Interface. Abandoning sends the player their quests again. */
+    private fun abandon(player: ServerPlayer, payload: AbandonQuestPayload) {
+        val progress = QuestProgress.of(player.server)
+        // A modified game could ask for any quest
+        if (QuestManager.library.isAbandonable(payload.quest, progress.acceptedBy(player.uuid))) progress.abandon(player.uuid, payload.quest)
     }
 
     private fun send(player: ServerPlayer, payload: CustomPacketPayload) {

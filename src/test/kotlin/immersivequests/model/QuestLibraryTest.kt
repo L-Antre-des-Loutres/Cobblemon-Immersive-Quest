@@ -139,6 +139,19 @@ class QuestLibraryTest {
     }
 
     @Test
+    fun `only an accepted side quest its creator allows can be abandoned`() {
+        val kept = quest("kept", null).copy(canAbandon = false)
+        val library = library(listOf(chapter("one")), listOf(quest("side", null), kept, quest("a", "one")))
+        val accepted = ids("side", "kept", "a")
+
+        assertTrue(library.isAbandonable(id("side"), accepted))
+        assertFalse(library.isAbandonable(id("side"), emptySet()))
+        assertFalse(library.isAbandonable(id("kept"), accepted))
+        assertFalse(library.isAbandonable(id("a"), accepted))
+        assertFalse(library.isAbandonable(id("removed"), ids("removed")))
+    }
+
+    @Test
     fun `side quests stay out of the story`() {
         val library = library(listOf(chapter("one")), listOf(quest("side", null), quest("a", "one"), quest("b", "one")))
 

@@ -18,8 +18,10 @@ import kotlin.math.pow
 import kotlin.math.sign
 
 class QuestInterfaceScreen(
-    private val library: QuestLibrary,
-    private val completed: Set<ResourceLocation>,
+    private var library: QuestLibrary,
+    private var completed: Set<ResourceLocation>,
+    /** Asks the server, which sends the quests again once it is done. */
+    private val abandon: (ResourceLocation) -> Unit,
 ) : Screen(ImmersiveQuests.message("interface.title")) {
     private var tab = Tab.STORY
 
@@ -31,6 +33,13 @@ class QuestInterfaceScreen(
     // The server sends the newest accepted quest first
     private var sideQuest = library.sideQuests.firstOrNull()
     private val shown get() = if (tab == Tab.STORY) quest else sideQuest
+
+    // After a first click on the abandon button
+    private var confirming = false
+    private val canAbandon get() = tab == Tab.SIDE && sideQuest?.let { quest ->
+        // The player only receives side quests they accepted or completed
+        library.isAbandonable(quest.id, library.sideQuests.map { it.id }.filter { it !in completed }.toSet())
+    } == true
 
     // How far each column is scrolled, in pixels
     private var chapterScroll = scrollTo(library.chapters.indexOf(chapter), library.chapters.size)
@@ -49,17 +58,50 @@ class QuestInterfaceScreen(
     private val top get() = (height - HEIGHT) / 2
 
     private val textWidth get() = tab.details.width - 2 * PADDING
-    private val titleWidth get() = textWidth - ICON_WIDTH - PADDING
+    // Leaves room for the abandon button between the title and its icon
+    private val titleWidth get() = textWidth - ICON_WIDTH - PADDING - if (canAbandon) AbandonButton.maxWidth() + PADDING else 0
+
+    // On the line of the title, left of its icon and centred on it, scrolling with them
+    private val abandonRight get() = left + tab.details.x + PADDING + textWidth - ICON_WIDTH - PADDING
+    private val abandonTop get() = top + COLUMN_TOP + PADDING - ICON_RISE - 1 - sideTextScroll
 
     override fun init() {
         buttons.clear()
         Tab.entries.forEachIndexed { index, entry ->
             buttons += addWidget(QuestTab(left + CHAPTERS.x + index * QuestTab.WIDTH, top + TABS_Y, entry.title, entry == tab) {
                 tab = entry
+                confirming = false
                 rebuildWidgets()
             })
         }
         if (tab == Tab.STORY) addStoryRows() else addSideRows()
+        if (canAbandon) addAbandonButton()
+    }
+
+    private fun addAbandonButton() {
+        val button = AbandonButton(abandonRight, abandonTop, confirming) {
+            val quest = sideQuest
+            if (confirming && quest != null) abandon(quest.id)
+            confirming = !confirming
+            rebuildWidgets()
+        }
+        // One step of scrolling takes the whole line of the title out of view, and the button with it
+        button.visible = sideTextScroll == 0
+        buttons += addWidget(button)
+    }
+
+    /** New quests or progress from the server while the screen is open. What was selected stays selected if it is still there. */
+    fun update(library: QuestLibrary, completed: Set<ResourceLocation>) {
+        this.library = library
+        this.completed = completed
+        quest = library.quests.find { it.id == quest?.id } ?: library.activeQuest(completed) ?: library.story.lastOrNull()
+        chapter = library.chapters.find { it.id == chapter?.id } ?: library.chapters.find { it.id == quest?.chapter } ?: library.chapters.firstOrNull()
+        val stillThere = library.sideQuests.find { it.id == sideQuest?.id }
+        if (stillThere == null) sideTextScroll = 0
+        sideQuest = stillThere ?: library.sideQuests.firstOrNull()
+        sideScroll = sideScroll.coerceAtMost(maxOf(0, library.sideQuests.size - 2) * QuestRow.HEIGHT)
+        confirming = false
+        rebuildWidgets()
     }
 
     private fun addStoryRows() {
@@ -88,6 +130,7 @@ class QuestInterfaceScreen(
             addRow(CHAPTERS, index, sideQuests.size, sideScroll, entry.title, entry == sideQuest, entry.locked, entry.id in completed) {
                 sideQuest = entry
                 sideTextScroll = 0
+                confirming = false
             }
         }
     }
@@ -236,10 +279,10 @@ class QuestInterfaceScreen(
         }
 
         val scroll = if (tab == Tab.STORY) textScroll else sideTextScroll
-        // Starts at the top of the icon, which is higher than the title
-        graphics.enableScissor(x, y - ICON_RISE, x + textWidth, top + COLUMN_TOP + COLUMN_HEIGHT - PADDING)
         val title = shown.title.copy().withStyle { it.withBold(true) }
         val titleHeight = font.wordWrapHeight(title, titleWidth)
+        // Starts at the top of the icon, which is higher than the title
+        graphics.enableScissor(x, y - ICON_RISE, x + textWidth, top + COLUMN_TOP + COLUMN_HEIGHT - PADDING)
         graphics.drawWordWrap(font, title, x, y - scroll, titleWidth, TEXT)
         graphics.drawIcon(if (shown.id in completed) CHECKMARK else PENDING, x + textWidth - ICON_WIDTH, y - scroll - ICON_RISE)
         graphics.drawWordWrap(font, shown.text, x, y - scroll + titleHeight + PADDING, textWidth, TEXT)

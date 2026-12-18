@@ -26,7 +26,8 @@ data class QuestLibraryPayload(val library: QuestLibrary) : CustomPacketPayload 
             ByteBufCodecs.BOOL, Chapter::locked,
         ) { id, title, order, locked -> Chapter(id, title, order, locked = locked) }
 
-        private val QUEST: StreamCodec<RegistryFriendlyByteBuf, Quest> = StreamCodec.composite(
+        // Minecraft combines at most 6 values at once, so the last one is added around them
+        private val QUEST_START: StreamCodec<RegistryFriendlyByteBuf, Quest> = StreamCodec.composite(
             ResourceLocation.STREAM_CODEC, Quest::id,
             ComponentSerialization.STREAM_CODEC, Quest::title,
             ComponentSerialization.STREAM_CODEC, Quest::text,
@@ -34,6 +35,11 @@ data class QuestLibraryPayload(val library: QuestLibrary) : CustomPacketPayload 
             ByteBufCodecs.VAR_INT, Quest::order,
             ByteBufCodecs.BOOL, Quest::locked,
         ) { id, title, text, chapter, order, locked -> Quest(id, title, text, chapter.orElse(null), order, locked = locked) }
+
+        private val QUEST: StreamCodec<RegistryFriendlyByteBuf, Quest> = StreamCodec.composite(
+            QUEST_START, { it },
+            ByteBufCodecs.BOOL, Quest::canAbandon,
+        ) { quest, canAbandon -> quest.copy(canAbandon = canAbandon) }
 
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, QuestLibraryPayload> = StreamCodec.composite(
             CHAPTER.apply(ByteBufCodecs.list()), { it.library.chapters },

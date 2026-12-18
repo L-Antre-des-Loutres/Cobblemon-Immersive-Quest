@@ -49,6 +49,10 @@ class QuestLibrary(
     fun activeQuestIn(chapter: ResourceLocation, completed: Set<ResourceLocation>): Quest? =
         questsIn(chapter).find { !it.locked && it.id !in completed }
 
+    /** A side quest the player accepted, and its creator lets players abandon. */
+    fun isAbandonable(quest: ResourceLocation, accepted: Set<ResourceLocation>): Boolean =
+        quest in accepted && sideQuests.any { it.id == quest && it.canAbandon }
+
     /** A chapter without quests cannot be completed. */
     fun isChapterCompleted(chapter: ResourceLocation, completed: Set<ResourceLocation>): Boolean =
         questsIn(chapter).let { quests -> quests.isNotEmpty() && quests.all { it.id in completed } }
