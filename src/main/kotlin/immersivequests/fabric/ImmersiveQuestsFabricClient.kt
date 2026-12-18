@@ -1,5 +1,6 @@
 package immersivequests.fabric
 
+import immersivequests.model.Emblem
 import immersivequests.model.QuestLibrary
 import immersivequests.model.TeamInfo
 import immersivequests.model.TeamInvitation
@@ -7,6 +8,7 @@ import immersivequests.network.AbandonQuestPayload
 import immersivequests.network.InvitablePlayersPayload
 import immersivequests.network.QuestLibraryPayload
 import immersivequests.network.QuestProgressPayload
+import immersivequests.network.TeamEmblemPayload
 import immersivequests.network.TeamPayload
 import immersivequests.network.TeamRefusalPayload
 import immersivequests.network.TeamRequestPayload
@@ -85,6 +87,15 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
 
     /** Leader only. The server checks the name like for [createTeam]; changing only the case is allowed. */
     fun renameTeam(name: String) = request(Action.RENAME, name)
+
+    /**
+     * Leader only. Null, or an emblem without any visible pixel, shows the leader's head again.
+     * [Emblem.of] makes each pixel fully opaque or transparent, as the server will.
+     */
+    fun setTeamEmblem(emblem: Emblem?) {
+        teamRefusal = null
+        ClientPlayNetworking.send(TeamEmblemPayload(emblem))
+    }
 
     private fun request(action: Action, argument: String = "") {
         teamRefusal = null

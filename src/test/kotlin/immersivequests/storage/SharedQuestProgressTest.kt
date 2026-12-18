@@ -131,6 +131,64 @@ class SharedQuestProgressTest {
         assertTrue(progress.acceptedBy(leader).isEmpty())
     }
 
+    @Test
+    fun `a player who leaves keeps a copy and the team keeps its progress`() {
+        progress.accept(leader, shared)
+        progress.add(member, shared, "catch", 2, 3)
+        progress.teamOf = { if (it == leader) team.copy(members = listOf(leader)) else null }
+
+        progress.left(member, team.id)
+        progress.add(member, shared, "catch", 1, 3)
+
+        assertEquals(setOf(shared), progress.acceptedBy(member))
+        assertEquals(mapOf("catch" to 3), progress.countsOf(member, shared))
+        assertEquals(mapOf("catch" to 2), progress.countsOf(leader, shared))
+    }
+
+    @Test
+    fun `a player who leaves does not get back a quest they completed`() {
+        progress.accept(leader, shared)
+        progress.teamOf = { null }
+        progress.complete(member, shared)
+
+        progress.left(member, team.id)
+
+        assertTrue(progress.acceptedBy(member).isEmpty())
+    }
+
+    @Test
+    fun `a player who joins brings their progress and the highest counts are kept`() {
+        val other = id("other_hunt")
+        progress.isShared = { it == shared || it == other }
+        progress.teamOf = { null }
+        progress.accept(alone, shared)
+        progress.add(alone, shared, "catch", 1, 3)
+        progress.add(alone, shared, "gather", 1, 1)
+        progress.accept(alone, other)
+        progress.accept(alone, solo)
+        progress.accept(leader, shared)
+        val joined = team.copy(members = listOf(leader, member, alone))
+        progress.teamOf = { joined }
+        progress.add(leader, shared, "catch", 2, 3)
+
+        progress.joined(alone, team.id)
+
+        assertEquals(setOf(solo, shared, other), progress.acceptedBy(alone))
+        assertEquals(setOf(shared, other), progress.acceptedBy(leader))
+        assertEquals(mapOf("catch" to 2, "gather" to 1), progress.countsOf(leader, shared))
+    }
+
+    @Test
+    fun `a player who joins does not see again a quest they completed`() {
+        progress.teamOf = { null }
+        progress.complete(alone, shared)
+        progress.teamOf = { team }
+        progress.accept(leader, shared)
+
+        assertTrue(progress.acceptedBy(alone).isEmpty())
+        assertEquals(setOf(shared), progress.completedBy(alone))
+    }
+
     private fun id(path: String) = ResourceLocation.fromNamespaceAndPath("my_pack", path)
 
     companion object {

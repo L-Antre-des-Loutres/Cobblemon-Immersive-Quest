@@ -6,6 +6,7 @@ import immersivequests.command.TeamCommands
 import immersivequests.model.TeamInfo
 import immersivequests.model.TeamInvitation
 import immersivequests.network.InvitablePlayersPayload
+import immersivequests.network.TeamEmblemPayload
 import immersivequests.network.TeamPayload
 import immersivequests.network.TeamRefusalPayload
 import immersivequests.network.TeamRequestPayload
@@ -30,6 +31,10 @@ object TeamNetworking {
         PayloadTypeRegistry.playS2C().register(InvitablePlayersPayload.TYPE, InvitablePlayersPayload.CODEC)
         PayloadTypeRegistry.playC2S().register(TeamRequestPayload.TYPE, TeamRequestPayload.CODEC)
         ServerPlayNetworking.registerGlobalReceiver(TeamRequestPayload.TYPE) { payload, context -> handle(context.player(), payload) }
+        PayloadTypeRegistry.playC2S().register(TeamEmblemPayload.TYPE, TeamEmblemPayload.CODEC)
+        ServerPlayNetworking.registerGlobalReceiver(TeamEmblemPayload.TYPE) { payload, context ->
+            refuse(context.player(), TeamCommands.setEmblem(context.player(), payload.emblem))
+        }
 
         ServerLifecycleEvents.SERVER_STARTED.register { server ->
             Teams.of(server).onChange { players -> players.forEach { id -> server.playerList.getPlayer(id)?.let { send(it) } } }
@@ -113,7 +118,9 @@ object TeamNetworking {
         val team = teams.of(player.uuid)?.let { team ->
             TeamInfo.of(team, { TeamCommands.nameOf(server, it) }, { it != offline && server.playerList.getPlayer(it) != null })
         }
-        val invitations = teams.invitationsOf(player.uuid).map { TeamInvitation(it.id, it.name, TeamCommands.nameOf(server, it.leader)) }
+        val invitations = teams.invitationsOf(player.uuid).map {
+            TeamInvitation(it.id, it.name, TeamCommands.nameOf(server, it.leader), it.leader, it.emblem)
+        }
         send(player, TeamPayload(team, invitations))
     }
 

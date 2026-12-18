@@ -33,6 +33,7 @@ object TeamAdminCommands {
         // Greedy, because a name can contain spaces
         .then(Commands.literal("rename").then(teamArgument().then(Commands.argument(NAME, StringArgumentType.greedyString()).executes(::rename))))
         .then(Commands.literal("transfer").then(teamArgument().thenPlayers { executes(::transfer) }))
+        .then(Commands.literal("emblem").then(Commands.literal("reset").then(teamArgument().executes(::resetEmblem))))
 
     // A name with spaces must be in quotes, since other arguments can follow. The suggestions add them
     private fun teamArgument() = Commands.argument(TEAM, StringArgumentType.string()).suggests { context, builder ->
@@ -135,6 +136,19 @@ object TeamAdminCommands {
         teams.rename(team.id, name)
         TeamCommands.tellMembers(source.server, team, ImmersiveQuests.message("team.now_named", name))
         source.sendSuccess({ ImmersiveQuests.message("team.renamed_by_operator", team.name, name) }, true)
+        return 1
+    }
+
+    /** For an emblem that should not be shown: the team shows its leader's head again. */
+    private fun resetEmblem(context: CommandContext<CommandSourceStack>): Int {
+        val team = typedTeam(context) ?: return 0
+        val source = context.source
+        if (!Teams.of(source.server).setEmblem(team.id, null)) {
+            source.sendFailure(ImmersiveQuests.message("team.no_emblem", team.name))
+            return 0
+        }
+        TeamCommands.tellMembers(source.server, team, ImmersiveQuests.message("team.emblem_reset"))
+        source.sendSuccess({ ImmersiveQuests.message("team.emblem_reset_by_operator", team.name) }, true)
         return 1
     }
 

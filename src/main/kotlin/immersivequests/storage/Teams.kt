@@ -1,6 +1,7 @@
 package immersivequests.storage
 
 import immersivequests.ImmersiveQuests
+import immersivequests.model.Emblem
 import immersivequests.model.Team
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
@@ -20,6 +21,21 @@ class Teams : SavedData() {
 
     private val changeListeners = mutableListOf<(Collection<UUID>) -> Unit>()
     private val deleteListeners = mutableListOf<(UUID) -> Unit>()
+    private val joinListeners = mutableListOf<(UUID, UUID) -> Unit>()
+    private val leaveListeners = mutableListOf<(UUID, UUID) -> Unit>()
+
+    /** [listener] is called with the player and the team they joined or created, before the change listeners. */
+    fun onJoin(listener: (player: UUID, team: UUID) -> Unit) {
+        joinListeners += listener
+    }
+
+    /**
+     * [listener] is called with the player and the team they left, were kicked from or lost when it was disbanded,
+     * before the change and delete listeners.
+     */
+    fun onLeave(listener: (player: UUID, team: UUID) -> Unit) {
+        leaveListeners += listener
+    }
 
     /** [listener] is called with the players whose team or invitations changed: the members and invited players of each team involved. */
     fun onChange(listener: (Collection<UUID>) -> Unit) {
@@ -49,7 +65,7 @@ class Teams : SavedData() {
         val inviting = dropInvitations(leader)
         val team = Team(UUID.randomUUID(), name, leader, listOf(leader))
         teams[team.id] = team
-        changed(inviting + team)
+        changed(inviting + team, joined = leader to team.id)
         return team
     }
 
@@ -92,6 +108,15 @@ class Teams : SavedData() {
         return true
     }
 
+    /** Null shows the leader's head again. Returns false if the team does not exist or already has this emblem. */
+    fun setEmblem(team: UUID, emblem: Emblem?): Boolean {
+        val changing = teams[team] ?: return false
+        if (changing.emblem == emblem) return false
+        teams[team] = changing.copy(emblem = emblem)
+        changed(listOf(changing))
+        return true
+    }
+
     /** Returns false if the team does not exist, or the player already has a team or was already invited by it. */
     fun invite(team: UUID, player: UUID): Boolean {
         val inviting = teams[team] ?: return false
@@ -120,7 +145,7 @@ class Teams : SavedData() {
         val inviting = dropInvitations(player)
         val joined = teams.getValue(team)
         teams[team] = joined.copy(members = joined.members + player)
-        changed(inviting + joining)
+        changed(inviting + joining, joined = player to team)
         return true
     }
 
@@ -138,9 +163,17 @@ class Teams : SavedData() {
         return inviting
     }
 
-    /** Saves, and tells about everyone who was or is in these teams, or invited by them. [before] is how the teams were before the change. */
-    private fun changed(before: List<Team>) {
+    /**
+     * Saves, and tells about everyone who was or is in these teams, or invited by them. [before] is how the teams were before the change,
+     * [joined] the player who joined a team, with its id.
+     */
+    private fun changed(before: List<Team>, joined: Pair<UUID, UUID>? = null) {
         setDirty()
+        joined?.let { (player, team) -> joinListeners.forEach { it(player, team) } }
+        before.distinctBy { it.id }.forEach { team ->
+            val left = team.members - teams[team.id]?.members.orEmpty().toSet()
+            left.forEach { player -> leaveListeners.forEach { it(player, team.id) } }
+        }
         val after = before.mapNotNull { teams[it.id] }
         val players = (before + after).flatMap { it.members + it.invited }.distinct()
         changeListeners.forEach { it(players) }
@@ -155,6 +188,7 @@ class Teams : SavedData() {
                 putString(LEADER, team.leader.toString())
                 put(MEMBERS, saveIds(team.members))
                 put(INVITED, saveIds(team.invited))
+                team.emblem?.let { putIntArray(EMBLEM, it.pixels.toIntArray()) }
             }
         })
         return tag
@@ -169,6 +203,7 @@ class Teams : SavedData() {
         private const val LEADER = "leader"
         private const val MEMBERS = "members"
         private const val INVITED = "invited"
+        private const val EMBLEM = "emblem"
 
         // No data fixer: those only update Minecraft's own files.
         // Minecraft accepts null there, but the mark saying so is lost in the renamed game files
@@ -191,8 +226,11 @@ class Teams : SavedData() {
                     return@forEach
                 }
                 val leader = parse(saved.getString(LEADER))?.takeIf { it in members } ?: members.first()
+                // A damaged emblem goes back to the leader's head, rather than losing the team
+                val emblem = if (!saved.contains(EMBLEM)) null else Emblem.of(saved.getIntArray(EMBLEM).toList())
+                if (saved.contains(EMBLEM) && emblem == null) ImmersiveQuests.LOGGER.error(ImmersiveQuests.message("team.skipped_emblem", name).string)
                 // Missing in worlds saved before invitations
-                teams[id] = Team(id, name, leader, members, loadIds(saved, INVITED))
+                teams[id] = Team(id, name, leader, members, loadIds(saved, INVITED), emblem)
             }
             // Only players without a team can be invited
             teams.values.toList().forEach { team -> teams[team.id] = team.copy(invited = team.invited.filter { of(it) == null }) }

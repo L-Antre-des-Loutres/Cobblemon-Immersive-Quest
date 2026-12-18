@@ -54,6 +54,9 @@ object ImmersiveQuestsFabric : ModInitializer {
             progress.onChange = { id -> server.playerList.getPlayer(id)?.let(::sendQuests) }
             // Joining or leaving a team changes which shared side quests a player sees
             teams.onChange { players -> players.forEach { id -> server.playerList.getPlayer(id)?.let(::sendQuests) } }
+            // Teams calls these before deleting a team, so its last members still get their copy
+            teams.onJoin(progress::joined)
+            teams.onLeave(progress::left)
             teams.onDelete(progress::forgetTeam)
             // Above the hotbar. When several come at once, the last one stays: the quest after its last step
             fun announce(id: UUID, quest: ResourceLocation, text: (Quest) -> Component?) {

@@ -5,6 +5,7 @@ import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.context.CommandContext
 import immersivequests.ImmersiveQuests
+import immersivequests.model.Emblem
 import immersivequests.model.Team
 import immersivequests.storage.Teams
 import net.minecraft.ChatFormatting
@@ -296,6 +297,15 @@ object TeamCommands {
         val team = teams.of(leader.uuid)!!
         teams.rename(team.id, name)
         tellMembers(leader.server, team, ImmersiveQuests.message("team.now_named", name), except = leader.uuid)
+        return null
+    }
+
+    /** Leader only. Null, or an emblem without any visible pixel, shows the leader's head again. Members are not told: their tablet shows it. */
+    fun setEmblem(leader: ServerPlayer, emblem: Emblem?): Component? {
+        val teams = Teams.of(leader.server)
+        val team = teams.of(leader.uuid) ?: return ImmersiveQuests.message("team.no_team")
+        if (team.leader != leader.uuid) return ImmersiveQuests.message("team.not_leader")
+        teams.setEmblem(team.id, emblem?.takeUnless { it.isEmpty })
         return null
     }
 

@@ -66,11 +66,15 @@ class QuestProgress : SavedData() {
         }
     }
 
-    /** The player's own progress, without the shared quests their team works on instead, followed by those. */
+    /**
+     * The player's own progress, without the shared quests their team works on instead, followed by those,
+     * except the ones the player completed before joining.
+     */
     private fun <T> visible(player: UUID, read: (Progress) -> Collection<T>, quest: (T) -> ResourceLocation): List<T> {
         val team = teamOf(player)
         val own = players[player]?.let(read).orEmpty().filter { team == null || !isShared(quest(it)) }
-        val shared = team?.let { teams[it.id] }?.let(read).orEmpty().filter { isShared(quest(it)) }
+        val completed = completedBy(player)
+        val shared = team?.let { teams[it.id] }?.let(read).orEmpty().filter { isShared(quest(it)) && quest(it) !in completed }
         return own + shared
     }
 
@@ -192,6 +196,46 @@ class QuestProgress : SavedData() {
         val wasCompleted = progress.completed.removeAll(quests)
         val wasCounted = quests.map { progress.counts.remove(it) != null }.any { it }
         return wasAccepted || wasCompleted || wasCounted
+    }
+
+    /**
+     * The player's own progress in shared quests goes to the team they joined or created.
+     * When both worked on the same quest, the highest count of each task or step is kept.
+     */
+    fun joined(player: UUID, team: UUID) {
+        val own = players[player] ?: return
+        val quests = (own.accepted + own.counts.keys).filter(isShared).toSet()
+        if (quests.isEmpty()) return
+        val teamProgress = teams.getOrPut(team, ::Progress)
+        quests.forEach { quest ->
+            if (own.accepted.remove(quest)) teamProgress.accepted += quest
+            own.counts.remove(quest)?.let { merge(it, teamProgress, quest) }
+        }
+        if (own.isEmpty()) players.remove(player)
+        changed(teamOf(player)?.members ?: listOf(player))
+    }
+
+    /**
+     * A player who left a team, was kicked or lost it keeps a copy of its shared progress, to go on alone.
+     * The team keeps its own, unless it no longer exists.
+     */
+    fun left(player: UUID, team: UUID) {
+        val teamProgress = teams[team] ?: return
+        val completed = completedBy(player)
+        val quests = (teamProgress.accepted + teamProgress.counts.keys).filter { it !in completed }
+        if (quests.isEmpty()) return
+        val own = players.getOrPut(player, ::Progress)
+        quests.forEach { quest ->
+            if (quest in teamProgress.accepted) own.accepted += quest
+            teamProgress.counts[quest]?.let { merge(it, own, quest) }
+        }
+        changed(listOf(player))
+    }
+
+    /** Keeps the highest of both counts of each task or step. */
+    private fun merge(counts: Map<String, Int>, into: Progress, quest: ResourceLocation) {
+        val target = into.counts.getOrPut(quest, ::mutableMapOf)
+        counts.forEach { (name, count) -> target.merge(name, count, ::maxOf) }
     }
 
     /** Drops the shared progress of a team that no longer exists. */

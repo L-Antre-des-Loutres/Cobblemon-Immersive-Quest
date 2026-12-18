@@ -33,13 +33,16 @@ data class TeamPayload(val team: TeamInfo?, val invitations: List<TeamInvitation
             UUIDUtil.STREAM_CODEC, TeamInfo::leader,
             MEMBER.apply(ByteBufCodecs.list()), TeamInfo::members,
             MEMBER.apply(ByteBufCodecs.list()), TeamInfo::invited,
-        ) { id, name, leader, members, invited -> TeamInfo(id, name, leader, members, invited) }
+            ByteBufCodecs.optional(TeamEmblemPayload.EMBLEM), { Optional.ofNullable(it.emblem) },
+        ) { id, name, leader, members, invited, emblem -> TeamInfo(id, name, leader, members, invited, emblem.orElse(null)) }
 
         private val INVITATION: StreamCodec<ByteBuf, TeamInvitation> = StreamCodec.composite(
             UUIDUtil.STREAM_CODEC, TeamInvitation::team,
             ByteBufCodecs.STRING_UTF8, TeamInvitation::name,
             ByteBufCodecs.STRING_UTF8, TeamInvitation::leader,
-        ) { team, name, leader -> TeamInvitation(team, name, leader) }
+            UUIDUtil.STREAM_CODEC, TeamInvitation::leaderId,
+            ByteBufCodecs.optional(TeamEmblemPayload.EMBLEM), { Optional.ofNullable(it.emblem) },
+        ) { team, name, leader, leaderId, emblem -> TeamInvitation(team, name, leader, leaderId, emblem.orElse(null)) }
 
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, TeamPayload> = StreamCodec.composite(
             ByteBufCodecs.optional(TEAM), { Optional.ofNullable(it.team) },

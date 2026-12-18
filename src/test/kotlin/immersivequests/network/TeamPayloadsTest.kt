@@ -2,6 +2,7 @@ package immersivequests.network
 
 import immersivequests.ImmersiveQuests
 import immersivequests.TestMinecraft
+import immersivequests.model.Emblem
 import immersivequests.model.Team
 import immersivequests.model.TeamInfo
 import immersivequests.model.TeamInvitation
@@ -19,6 +20,7 @@ import java.util.UUID
 class TeamPayloadsTest {
     private val leader = UUID.randomUUID()
     private val member = UUID.randomUUID()
+    private val emblem = Emblem(List(Emblem.PIXELS) { if (it % 3 == 0) Emblem.TRANSPARENT else (0xFF shl 24) or it })
 
     @Test
     fun `the tablet gets each player's name and whether they are online, in the order they joined or were invited`() {
@@ -42,9 +44,13 @@ class TeamPayloadsTest {
             listOf(TeamInfo.Member(leader, "Red", true), TeamInfo.Member(member, "Blue", false)),
             listOf(TeamInfo.Member(UUID.randomUUID(), "Green", true)),
         )
-        val invitations = listOf(TeamInvitation(UUID.randomUUID(), "Blue Lagoon", "Blue"), TeamInvitation(UUID.randomUUID(), "L'Aube", "Gold"))
+        val invitations = listOf(
+            TeamInvitation(UUID.randomUUID(), "Blue Lagoon", "Blue", member, emblem),
+            TeamInvitation(UUID.randomUUID(), "L'Aube", "Gold", UUID.randomUUID()),
+        )
 
         assertEquals(TeamPayload(team), sentThrough(TeamPayload.CODEC, TeamPayload(team)))
+        assertEquals(TeamPayload(team.copy(emblem = emblem)), sentThrough(TeamPayload.CODEC, TeamPayload(team.copy(emblem = emblem))))
         assertEquals(TeamPayload(null, invitations), sentThrough(TeamPayload.CODEC, TeamPayload(null, invitations)))
     }
 
@@ -68,6 +74,22 @@ class TeamPayloadsTest {
             val sent = TeamRequestPayload(it, "Red Rockets")
             assertEquals(sent, sentThrough(TeamRequestPayload.CODEC, sent))
         }
+    }
+
+    @Test
+    fun `server receives the same emblem, or none`() {
+        assertEquals(TeamEmblemPayload(emblem), sentThrough(TeamEmblemPayload.CODEC, TeamEmblemPayload(emblem)))
+        assertEquals(TeamEmblemPayload(null), sentThrough(TeamEmblemPayload.CODEC, TeamEmblemPayload(null)))
+    }
+
+    @Test
+    fun `server refuses an emblem of the wrong size`() {
+        val buffer = RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY)
+        buffer.writeBoolean(true)
+        buffer.writeVarInt(3)
+        repeat(3) { buffer.writeInt(-1) }
+
+        assertThrows(DecoderException::class.java) { TeamEmblemPayload.CODEC.decode(buffer) }
     }
 
     @Test

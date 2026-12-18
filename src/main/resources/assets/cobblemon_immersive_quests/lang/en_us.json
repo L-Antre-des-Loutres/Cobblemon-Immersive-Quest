@@ -21,10 +21,8 @@
   "cobblemon_immersive_quests.interface.title_settings": "Settings",
   "cobblemon_immersive_quests.interface.title_team": "Team",
   "cobblemon_immersive_quests.interface.unknown": "???",
-
   "cobblemon_immersive_quests.key.category": "Cobblemon Immersive Quests",
   "cobblemon_immersive_quests.key.open_interface": "Open Quest Interface",
-
   "cobblemon_immersive_quests.list.empty": "No chapters or quests loaded.",
   "cobblemon_immersive_quests.list.no_side_quests": "No side quests found in datapack \"%s\".",
   "cobblemon_immersive_quests.list.no_side_quests_anywhere": "No side quests loaded.",
@@ -34,7 +32,6 @@
   "cobblemon_immersive_quests.list.unknown_chapter": "Datapack \"%s\" has no loaded chapter \"%s\".",
   "cobblemon_immersive_quests.list.unknown_chapter_anywhere": "No datapack has a loaded chapter \"%s\".",
   "cobblemon_immersive_quests.list.unknown_pack": "No chapters or quests found in datapack \"%s\".",
-
   "cobblemon_immersive_quests.problem.broken_chapter": "chapter \"%s\" could not be loaded",
   "cobblemon_immersive_quests.problem.complete_at_without_steps": "\"%s\" needs tasks or steps",
   "cobblemon_immersive_quests.problem.duplicate_name": "task or step name \"%s\" is used twice",
@@ -59,7 +56,6 @@
   "cobblemon_immersive_quests.problem.unknown_name": "this dialogue uses task or step \"%s\" of \"%s\", which does not exist",
   "cobblemon_immersive_quests.problem.unknown_quest": "this dialogue uses quest \"%s\", which is not loaded",
   "cobblemon_immersive_quests.problem.unreadable_file": "could not be read: %s",
-
   "cobblemon_immersive_quests.progress.abandoned": "Marked \"%2$s\" as abandoned for %1$s.",
   "cobblemon_immersive_quests.progress.accepted": "Marked \"%2$s\" as accepted for %1$s.",
   "cobblemon_immersive_quests.progress.already_accepted": "%s has already accepted \"%s\".",
@@ -100,7 +96,6 @@
   "cobblemon_immersive_quests.progress.state_completed": "completed",
   "cobblemon_immersive_quests.progress.state_locked": "locked",
   "cobblemon_immersive_quests.progress.unknown_quest": "Quest \"%s\" does not exist.",
-
   "cobblemon_immersive_quests.script.locked_quest": "Dialogue script: \"%s\" was not completed, because the player has not unlocked it.",
   "cobblemon_immersive_quests.script.not_accepted": "Dialogue script: \"%s\" was not completed, because the player has not accepted it.",
   "cobblemon_immersive_quests.script.steps_not_done": "Dialogue script: \"%s\" was not completed, because the player has not done every task and step.",
@@ -108,7 +103,6 @@
   "cobblemon_immersive_quests.script.story_quest_abandon": "Dialogue script: \"%s\" was not abandoned, because it is not a side quest.",
   "cobblemon_immersive_quests.script.unknown_name": "Dialogue script: \"%s\" has no task or step named \"%s\".",
   "cobblemon_immersive_quests.script.unknown_quest": "Dialogue script: %s was used with \"%s\", which is not a loaded quest.",
-
   "cobblemon_immersive_quests.team.accept_button": "[Accept]",
   "cobblemon_immersive_quests.team.accept_hover": "Join team \"%s\"",
   "cobblemon_immersive_quests.team.added": "Added %s to team \"%s\".",
@@ -126,6 +120,8 @@
   "cobblemon_immersive_quests.team.declined": "Declined the invitation of team \"%s\".",
   "cobblemon_immersive_quests.team.disbanded": "Team \"%s\" was disbanded.",
   "cobblemon_immersive_quests.team.disbanded_by_operator": "Disbanded team \"%s\".",
+  "cobblemon_immersive_quests.team.emblem_reset": "An operator removed the team's emblem.",
+  "cobblemon_immersive_quests.team.emblem_reset_by_operator": "Removed the emblem of team \"%s\".",
   "cobblemon_immersive_quests.team.empty_name": "A team name cannot be empty.",
   "cobblemon_immersive_quests.team.info_invited": "Invited (%s): %s",
   "cobblemon_immersive_quests.team.info_leader": "Leader: %s",
@@ -149,6 +145,7 @@
   "cobblemon_immersive_quests.team.name_taken": "A team named \"%s\" already exists.",
   "cobblemon_immersive_quests.team.name_too_long": "A team name can have at most %s characters.",
   "cobblemon_immersive_quests.team.new_leader": "%s is now the leader of the team.",
+  "cobblemon_immersive_quests.team.no_emblem": "Team \"%s\" has no emblem.",
   "cobblemon_immersive_quests.team.no_invitation": "You have no invitation from team \"%s\".",
   "cobblemon_immersive_quests.team.no_team": "You are not in a team.",
   "cobblemon_immersive_quests.team.not_invited": "%s has not been invited.",
@@ -164,6 +161,7 @@
   "cobblemon_immersive_quests.team.renamed": "Renamed the team to \"%s\".",
   "cobblemon_immersive_quests.team.renamed_by_operator": "Renamed team \"%s\" to \"%s\".",
   "cobblemon_immersive_quests.team.same_name": "The team is already called \"%s\".",
+  "cobblemon_immersive_quests.team.skipped_emblem": "Skipped the damaged emblem of team %s: it shows its leader's head.",
   "cobblemon_immersive_quests.team.skipped_team": "Teams: skipped a damaged team: %s",
   "cobblemon_immersive_quests.team.transferred": "%s is now the leader of team \"%s\".",
   "cobblemon_immersive_quests.team.uninvited": "Cancelled the invitation of %s.",
@@ -172,6 +170,5 @@
   "cobblemon_immersive_quests.team.you_were_added": "You were added to team \"%s\".",
   "cobblemon_immersive_quests.team.you_were_kicked": "You were kicked from team \"%s\".",
   "cobblemon_immersive_quests.team.you_were_removed": "You were removed from team \"%s\".",
-
   "cobblemon_immersive_quests.warning.several_stories": "Warning: main story chapters come from several datapacks (%s). They will work, but won't be shown separately."
 }

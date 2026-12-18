@@ -1,6 +1,7 @@
 package immersivequests.storage
 
 import immersivequests.TestMinecraft
+import immersivequests.model.Emblem
 import net.minecraft.core.RegistryAccess
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
@@ -112,6 +113,32 @@ class TeamsTest {
     }
 
     @Test
+    fun `emblems are the same after saving and loading`() {
+        val red = teams.create("Red Rockets", leader)
+        val emblem = Emblem(List(Emblem.PIXELS) { (0xFF shl 24) or it })
+
+        assertTrue(teams.setEmblem(red.id, emblem))
+        assertFalse(teams.setEmblem(red.id, emblem))
+
+        val loaded = Teams.load(teams.save(CompoundTag(), RegistryAccess.EMPTY))
+        assertEquals(emblem, loaded.byId(red.id)?.emblem)
+        assertTrue(loaded.setEmblem(red.id, null))
+        assertNull(loaded.byId(red.id)?.emblem)
+        assertFalse(loaded.setEmblem(UUID.randomUUID(), emblem))
+    }
+
+    @Test
+    fun `a damaged emblem is dropped, not the team`() {
+        val saved = teams.apply { create("Red Rockets", leader) }.save(CompoundTag(), RegistryAccess.EMPTY)
+        saved.getList("teams", 10).getCompound(0).putIntArray("emblem", intArrayOf(1, 2, 3))
+
+        val loaded = Teams.load(saved)
+
+        assertNull(loaded.of(leader)?.emblem)
+        assertEquals("Red Rockets", loaded.of(leader)?.name)
+    }
+
+    @Test
     fun `the leader can kick any other member`() {
         val loaded = Teams.load(saved(team(leader = second, members = listOf(leader, second, third))))
         val id = loaded.of(leader)!!.id
@@ -194,6 +221,36 @@ class TeamsTest {
 
         assertEquals(listOf(leader, third), teams.byId(red)!!.members)
         assertTrue(teams.byId(blue)!!.invited.isEmpty())
+    }
+
+    @Test
+    fun `tells who joins and leaves a team, before it is deleted`() {
+        val events = mutableListOf<String>()
+        teams.onJoin { player, _ -> events += "join ${name(player)}" }
+        teams.onLeave { player, _ -> events += "leave ${name(player)}" }
+        teams.onDelete { events += "delete" }
+        teams.onChange { events += "change" }
+
+        val red = teams.create("Red Rockets", leader)
+        teams.add(red.id, second)
+        teams.add(red.id, third)
+        teams.kick(red.id, third)
+        teams.leave(leader)
+        teams.disband(red.id)
+
+        assertEquals(
+            listOf(
+                "join leader", "change", "join second", "change", "join third", "change",
+                "leave third", "change", "leave leader", "change", "leave second", "change", "delete",
+            ),
+            events,
+        )
+    }
+
+    private fun name(player: UUID) = when (player) {
+        leader -> "leader"
+        second -> "second"
+        else -> "third"
     }
 
     @Test
