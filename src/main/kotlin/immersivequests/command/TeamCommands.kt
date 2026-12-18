@@ -438,7 +438,8 @@ object TeamCommands {
         }
     }
 
-    private fun baseAt(player: ServerPlayer): Base =
+    /** The block the player stands in. */
+    internal fun baseAt(player: ServerPlayer): Base =
         player.blockPosition().let { Base(player.level().dimension().location(), it.x, it.y, it.z) }
 
     /**

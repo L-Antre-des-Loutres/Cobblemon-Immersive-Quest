@@ -4,6 +4,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import immersivequests.ImmersiveQuests
 import immersivequests.fabric.ClaimProtection
+import immersivequests.model.Base
 import immersivequests.model.Claim
 import immersivequests.model.Team
 import immersivequests.storage.Claims
@@ -11,9 +12,12 @@ import immersivequests.storage.Teams
 import net.minecraft.ChatFormatting
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
+import net.minecraft.core.registries.Registries
 import net.minecraft.network.chat.Component
+import net.minecraft.resources.ResourceKey
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.level.levelgen.Heightmap
 import java.util.UUID
 
 /**
@@ -24,13 +28,27 @@ object ClaimCommands {
     fun claim(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal("claim").executes { context ->
         val player = context.source.playerOrException
         val claim = Claim.at(player.level(), player.blockPosition())
-        run(context, ImmersiveQuests.message("team.claimed", claim.x, claim.z)) { claim(it) }
+        val team = Teams.of(player.server).of(player.uuid)
+        val done = run(context, ImmersiveQuests.message("team.claimed", claim.x, claim.z)) { claim(it) }
+        // A team without a base, usually at its first claim, gets one there
+        val base = Teams.of(player.server).of(player.uuid)?.base
+        if (done == 1 && team?.base == null && base != null) {
+            context.source.sendSuccess({ ImmersiveQuests.message("team.base_set", base.describe()) }, false)
+        }
+        done
     }
 
     fun unclaim(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal("unclaim").executes { context ->
         val player = context.source.playerOrException
         val claim = Claim.at(player.level(), player.blockPosition())
-        run(context, ImmersiveQuests.message("team.unclaimed", claim.x, claim.z)) { unclaim(it, claim) }
+        val before = Teams.of(player.server).of(player.uuid)?.base
+        val done = run(context, ImmersiveQuests.message("team.unclaimed", claim.x, claim.z)) { unclaim(it, claim) }
+        val after = Teams.of(player.server).of(player.uuid)?.base
+        if (done == 1 && after != before) {
+            val message = after?.let { ImmersiveQuests.message("team.base_set", it.describe()) } ?: ImmersiveQuests.message("team.base_removed")
+            context.source.sendSuccess({ message }, false)
+        }
+        done
     }
 
     fun list(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal("claims").executes { context ->
@@ -59,7 +77,10 @@ object ClaimCommands {
         return if (refusal == null) 1 else 0
     }
 
-    /** Claims the chunk the leader stands in for their team. */
+    /**
+     * Claims the chunk the leader stands in for their team. A team without a base gets it where the leader stands:
+     * they can move it with `/iqteams setbase`.
+     */
     fun claim(leader: ServerPlayer): Component? {
         val server = leader.server
         val claims = Claims.of(server)
@@ -67,7 +88,11 @@ object ClaimCommands {
         val claim = Claim.at(leader.level(), leader.blockPosition())
         val limit = teams.of(leader.uuid)?.let { limit(server, it) } ?: 0
         val refusal = claimRefusal(teams, claims, leader.uuid, claim, limit)
-        if (refusal == null) claims.claim(claim, teams.of(leader.uuid)!!.id)
+        if (refusal == null) {
+            val team = teams.of(leader.uuid)!!
+            claims.claim(claim, team.id)
+            if (team.base == null) teams.setBase(team.id, TeamCommands.baseAt(leader))
+        }
         return refusal
     }
 
@@ -85,12 +110,33 @@ object ClaimCommands {
     }
 
     /** Frees one of the chunks of the leader's team, wherever it is. */
+    /** Frees one of the chunks of the leader's team, wherever it is. A base in that chunk goes to another claim, see [baseAfterUnclaim]. */
     fun unclaim(leader: ServerPlayer, claim: Claim): Component? {
-        val teams = Teams.of(leader.server)
-        val claims = Claims.of(leader.server)
+        val server = leader.server
+        val teams = Teams.of(server)
+        val claims = Claims.of(server)
         val refusal = unclaimRefusal(teams, claims, leader.uuid, claim)
-        if (refusal == null) claims.unclaim(claim)
+        if (refusal == null) {
+            val team = teams.of(leader.uuid)!!
+            claims.unclaim(claim)
+            teams.setBase(team.id, baseAfterUnclaim(team.base, claim, claims.of(team.id)) { centre(server, it) })
+        }
         return refusal
+    }
+
+    /**
+     * Where the base goes when [freed] is no longer claimed: it stays unless it was in that chunk.
+     * Then it goes to the oldest claim [left], given by [centre], or the team has none until its next claim.
+     */
+    internal fun baseAfterUnclaim(base: Base?, freed: Claim, left: List<Claim>, centre: (Claim) -> Base?): Base? =
+        if (base?.chunk != freed) base else left.firstNotNullOfOrNull(centre)
+
+    /** The middle of the chunk, on its highest block. Null if its dimension no longer exists. */
+    private fun centre(server: MinecraftServer, claim: Claim): Base? {
+        val level = server.getLevel(ResourceKey.create(Registries.DIMENSION, claim.dimension)) ?: return null
+        val x = claim.blockX + 8
+        val z = claim.blockZ + 8
+        return Base(claim.dimension, x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z)
     }
 
     internal fun unclaimRefusal(teams: Teams, claims: Claims, leader: UUID, claim: Claim): Component? {

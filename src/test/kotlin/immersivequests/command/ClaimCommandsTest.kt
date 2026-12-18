@@ -1,6 +1,7 @@
 package immersivequests.command
 
 import immersivequests.TestMinecraft
+import immersivequests.model.Base
 import immersivequests.model.Claim
 import immersivequests.storage.Claims
 import immersivequests.storage.Teams
@@ -45,6 +46,19 @@ class ClaimCommandsTest {
         assertEquals("This chunk belongs to team Red Rockets.", claimRefusal(stranger, home))
         assertEquals("Your team does not claim this chunk.", ClaimCommands.unclaimRefusal(teams, claims, stranger, home)?.string)
         assertNull(ClaimCommands.unclaimRefusal(teams, claims, leader, home))
+    }
+
+    @Test
+    fun `the base goes to the oldest claim left when its chunk is freed, or away`() {
+        val dimension = ResourceLocation.withDefaultNamespace("overworld")
+        val base = Base(dimension, 50, 70, -70)
+        val far = Claim(dimension, 10, 10)
+        val centre = { claim: Claim -> Base(claim.dimension, claim.blockX + 8, 64, claim.blockZ + 8) }
+
+        assertEquals(Base(dimension, 72, 64, -72), ClaimCommands.baseAfterUnclaim(base, home, listOf(next, far), centre))
+        assertNull(ClaimCommands.baseAfterUnclaim(base, home, emptyList(), centre))
+        assertEquals(base, ClaimCommands.baseAfterUnclaim(base, next, listOf(home, far), centre))
+        assertNull(ClaimCommands.baseAfterUnclaim(null, home, listOf(next), centre))
     }
 
     @Test

@@ -113,6 +113,7 @@
   "cobblemon_immersive_quests.team.already_leader_of": "%s is already the leader of team \"%s\".",
   "cobblemon_immersive_quests.team.already_member": "%s is already in your team.",
   "cobblemon_immersive_quests.team.base_position": "%s %s, %s, %s",
+  "cobblemon_immersive_quests.team.base_removed": "Your team no longer has a base: its next claim will get one.",
   "cobblemon_immersive_quests.team.base_set": "Your team's base is now at %s.",
   "cobblemon_immersive_quests.team.bypass_off": "Claims apply to you again.",
   "cobblemon_immersive_quests.team.bypass_on": "You now ignore every claim, until you type this again or the server stops.",
