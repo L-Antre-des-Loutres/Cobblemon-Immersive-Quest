@@ -14,8 +14,12 @@
   "cobblemon_immersive_quests.interface.tab_server": "Server",
   "cobblemon_immersive_quests.interface.tab_side": "Side",
   "cobblemon_immersive_quests.interface.tab_story": "Story",
+  "cobblemon_immersive_quests.interface.tab_team": "Team",
+  "cobblemon_immersive_quests.interface.team_invitations": "Invitations",
+  "cobblemon_immersive_quests.interface.team_my_team": "My team",
   "cobblemon_immersive_quests.interface.title": "Quests",
   "cobblemon_immersive_quests.interface.title_settings": "Settings",
+  "cobblemon_immersive_quests.interface.title_team": "Team",
   "cobblemon_immersive_quests.interface.unknown": "???",
 
   "cobblemon_immersive_quests.key.category": "Cobblemon Immersive Quests",
