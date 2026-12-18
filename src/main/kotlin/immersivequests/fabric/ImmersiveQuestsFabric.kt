@@ -45,8 +45,12 @@ object ImmersiveQuestsFabric : ModInitializer {
         val progress = QuestProgress.of(player.server)
         // A copy, because in single player the interface would share the set the server changes
         val completed = progress.completedBy(player.uuid).toSet()
-        send(player, QuestLibraryPayload(QuestManager.library.sentTo(progress.acceptedBy(player.uuid), completed)))
-        send(player, QuestProgressPayload(completed))
+        val library = QuestManager.library.sentTo(progress.acceptedBy(player.uuid), completed)
+        send(player, QuestLibraryPayload(library))
+        // Only for quests the player receives, and copies for the same reason
+        val sent = library.quests.map { it.id }.toSet()
+        val counts = progress.countsBy(player.uuid).filterKeys { it in sent }.mapValues { it.value.toMap() }
+        send(player, QuestProgressPayload(completed, counts))
     }
 
     /** Asked from the Quest Interface. Abandoning sends the player their quests again. */

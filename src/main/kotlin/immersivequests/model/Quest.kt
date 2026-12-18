@@ -31,6 +31,13 @@ data class Quest(
     /** Every task and step is done. Counts of names that are no longer in the file do not matter. */
     fun isFinished(counts: Map<String, Int>): Boolean = objectives.all { isDone(it, counts) }
 
+    /** Tasks are never waiting. A [completed] quest shows everything done, since its counts are cleared. */
+    fun stateOf(objective: Objective, counts: Map<String, Int>, completed: Boolean): ObjectiveState = when {
+        completed || isDone(objective, counts) -> ObjectiveState.DONE
+        objective in tasks || objective == currentStep(counts) -> ObjectiveState.CURRENT
+        else -> ObjectiveState.WAITING
+    }
+
     /** What a player sees before unlocking it, without the story, or null if nothing. */
     fun lock(): Quest? = when (whenLocked) {
         WhenLocked.TITLE -> copy(text = Component.empty(), tasks = emptyList(), steps = emptyList(), locked = true)

@@ -2,7 +2,10 @@ package immersivequests.network
 
 import immersivequests.TestMinecraft
 import immersivequests.model.Chapter
+import immersivequests.model.CompleteAt
+import immersivequests.model.Goal
 import immersivequests.model.LoadProblem
+import immersivequests.model.Objective
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
 import io.netty.buffer.Unpooled
@@ -35,6 +38,20 @@ class QuestLibraryPayloadTest {
 
         assertEquals(sent.chapters, received.chapters)
         assertEquals(sent.quests, received.quests)
+    }
+
+    @Test
+    fun `players receive tasks and steps without their goals`() {
+        val catch = Objective("catch_water", Component.literal("Catch 2 Water-type Pokémon"), Goal(Goal.Kind.CATCH, "type=water"), 2)
+        val talk = Objective("talk", Component.literal("Talk").withStyle(ChatFormatting.AQUA))
+        val quest = Quest(
+            id("my_pack:help"), Component.literal("Help"), Component.literal("Text"), chapter = null, order = 0,
+            tasks = listOf(catch), steps = listOf(talk), completeAt = CompleteAt.NPC,
+        )
+
+        val received = sendAndReceive(QuestLibrary(emptyList(), listOf(quest), emptyList())).quests.single()
+
+        assertEquals(quest.copy(tasks = listOf(catch.copy(goal = null))), received)
     }
 
     @Test

@@ -1,6 +1,7 @@
 {
   "cobblemon_immersive_quests.interface.abandon": "Abandon",
   "cobblemon_immersive_quests.interface.abandon_confirm": "Confirm?",
+  "cobblemon_immersive_quests.interface.counter": "%s (%s/%s)",
   "cobblemon_immersive_quests.interface.no_quests": "No quests yet.",
   "cobblemon_immersive_quests.interface.no_side_quests": "No side quests yet.",
   "cobblemon_immersive_quests.interface.tab_side": "Side",
