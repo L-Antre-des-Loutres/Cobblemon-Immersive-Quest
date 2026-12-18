@@ -18,6 +18,8 @@ class QuestRow(
     y: Int,
     width: Int,
     private val list: String,
+    /** Where the images are, under textures/gui. */
+    private val folder: String,
     title: Component,
     private val selected: Boolean,
     private val completed: Boolean,
@@ -48,7 +50,7 @@ class QuestRow(
     }
 
     private fun GuiGraphics.highlight(state: String) {
-        val texture = ImmersiveQuests.id("textures/gui/tablet_quest_menu/row_${state}_$list.png")
+        val texture = ImmersiveQuests.id("textures/gui/$folder/row_${state}_$list.png")
         // Needed for the fade-in
         RenderSystem.enableBlend()
         // The images are 1 pixel wider than the row on each side

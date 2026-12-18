@@ -32,6 +32,17 @@ class QuestTab(
     override fun updateWidgetNarration(narration: NarrationElementOutput) = defaultButtonNarrationText(narration)
 
     companion object {
+        /** Adds one tab per title, side by side above the left list. Clicking one calls [select] with its index, then rebuilds the tablet. */
+        fun addTabs(tablet: Tablet, titles: List<Component>, selected: Int, select: (Int) -> Unit) {
+            val x = tablet.left + QuestInterfaceScreen.LEFT_LIST.x
+            titles.forEachIndexed { index, title ->
+                tablet.add(QuestTab(x + index * WIDTH, tablet.top + QuestInterfaceScreen.TABS_Y, title, index == selected) {
+                    select(index)
+                    tablet.rebuild()
+                })
+            }
+        }
+
         const val WIDTH = 40
         private const val HEIGHT = 15
         private const val MARGIN = 2
