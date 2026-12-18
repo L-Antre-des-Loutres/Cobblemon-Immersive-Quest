@@ -236,9 +236,9 @@ class QuestInterfaceScreen(
 
         val notchWidth = NOTCH_CLOSED + ((NOTCH_OPEN - NOTCH_CLOSED) * open).toInt()
         val notchStart = NOTCH_MIDDLE - notchWidth / 2
-        image(NOTCH, NOTCH_START, NOTCH_END_WIDTH, notchStart, NOTCH_END_WIDTH)
-        image(NOTCH, EDGE_X, 2, notchStart + NOTCH_END_WIDTH, notchWidth - 2 * NOTCH_END_WIDTH)
-        image(NOTCH, EDGE_X + 2, NOTCH_END_WIDTH, notchStart + notchWidth - NOTCH_END_WIDTH, NOTCH_END_WIDTH)
+        notch(0, NOTCH_END_WIDTH, notchStart, NOTCH_END_WIDTH)
+        notch(NOTCH_END_WIDTH, NOTCH_MIDDLE_WIDTH, notchStart + NOTCH_END_WIDTH, notchWidth - 2 * NOTCH_END_WIDTH)
+        notch(NOTCH_END_WIDTH + NOTCH_MIDDLE_WIDTH, NOTCH_END_WIDTH, notchStart + notchWidth - NOTCH_END_WIDTH, NOTCH_END_WIDTH)
 
         image(HANDLE_PART, 0, WIDTH, offset, WIDTH)
         image(RIGHT_PART, 0, WIDTH, -offset, WIDTH)
@@ -346,7 +346,14 @@ class QuestInterfaceScreen(
         return lineY - y
     }
 
-    /** Draws the columns [fromX, fromX + fromWidth) of a full-size image, stretched to [toX, toX + toWidth). */
+    /** Draws the columns [fromX, fromX + fromWidth) of the notch image, stretched to [toX, toX + toWidth), at the top of the tablet. */
+    private fun GuiGraphics.notch(fromX: Int, fromWidth: Int, toX: Int, toWidth: Int) {
+        // Needed for partly see-through pixels
+        RenderSystem.enableBlend()
+        blit(NOTCH, left + toX, top + NOTCH_Y, toWidth, NOTCH_HEIGHT, fromX.toFloat(), 0f, fromWidth, NOTCH_HEIGHT, NOTCH_CLOSED, NOTCH_HEIGHT)
+        RenderSystem.disableBlend()
+    }
+
     private fun GuiGraphics.image(texture: ResourceLocation, fromX: Int = 0, fromWidth: Int = WIDTH, toX: Int = 0, toWidth: Int = WIDTH) {
         // Needed for partly see-through pixels
         RenderSystem.enableBlend()
@@ -415,10 +422,13 @@ class QuestInterfaceScreen(
         private const val GAP_END = 450
         private const val CLOSED_OFFSET = 154
         private const val EDGE_X = 271
-        private const val NOTCH_START = 248
+        // The notch image is the notch closed: 48x19, centred on NOTCH_MIDDLE, sticking out above the tablet
         private const val NOTCH_END_WIDTH = 23
+        private const val NOTCH_MIDDLE_WIDTH = 2
         private const val NOTCH_MIDDLE = 272
         private const val NOTCH_CLOSED = 48
+        private const val NOTCH_HEIGHT = 19
+        private const val NOTCH_Y = -3
         private const val NOTCH_OPEN = 259
 
         private const val WIDTH = 544
