@@ -7,8 +7,9 @@ import java.util.UUID
 /**
  * A team of players. Its [id] never changes, so other parts of the mod can refer to it even after a rename.
  * [members] are in the order they joined and include the [leader].
+ * [invited] are the players invited by the leader who have not answered yet, in the order they were invited. None of them has a team.
  */
-data class Team(val id: UUID, val name: String, val leader: UUID, val members: List<UUID>) {
+data class Team(val id: UUID, val name: String, val leader: UUID, val members: List<UUID>, val invited: List<UUID> = emptyList()) {
     companion object {
         const val MAX_NAME_LENGTH = 24
 

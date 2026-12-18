@@ -2,6 +2,7 @@ package immersivequests.network
 
 import immersivequests.ImmersiveQuests
 import immersivequests.model.TeamInfo
+import immersivequests.model.TeamInvitation
 import io.netty.buffer.ByteBuf
 import net.minecraft.core.UUIDUtil
 import net.minecraft.network.RegistryFriendlyByteBuf
@@ -10,14 +11,17 @@ import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import java.util.Optional
 
-/** Tells a player about their team, or that they have none (null). Sent again whenever it changes. */
-data class TeamPayload(val team: TeamInfo?) : CustomPacketPayload {
+/**
+ * Tells a player about their team, or that they have none (null), and about the invitations they received, oldest team first.
+ * Sent again whenever one of them changes.
+ */
+data class TeamPayload(val team: TeamInfo?, val invitations: List<TeamInvitation> = emptyList()) : CustomPacketPayload {
     override fun type() = TYPE
 
     companion object {
         val TYPE = CustomPacketPayload.Type<TeamPayload>(ImmersiveQuests.id("team"))
 
-        private val MEMBER: StreamCodec<ByteBuf, TeamInfo.Member> = StreamCodec.composite(
+        internal val MEMBER: StreamCodec<ByteBuf, TeamInfo.Member> = StreamCodec.composite(
             UUIDUtil.STREAM_CODEC, TeamInfo.Member::id,
             ByteBufCodecs.STRING_UTF8, TeamInfo.Member::name,
             ByteBufCodecs.BOOL, TeamInfo.Member::online,
@@ -28,10 +32,18 @@ data class TeamPayload(val team: TeamInfo?) : CustomPacketPayload {
             ByteBufCodecs.STRING_UTF8, TeamInfo::name,
             UUIDUtil.STREAM_CODEC, TeamInfo::leader,
             MEMBER.apply(ByteBufCodecs.list()), TeamInfo::members,
-        ) { id, name, leader, members -> TeamInfo(id, name, leader, members) }
+            MEMBER.apply(ByteBufCodecs.list()), TeamInfo::invited,
+        ) { id, name, leader, members, invited -> TeamInfo(id, name, leader, members, invited) }
+
+        private val INVITATION: StreamCodec<ByteBuf, TeamInvitation> = StreamCodec.composite(
+            UUIDUtil.STREAM_CODEC, TeamInvitation::team,
+            ByteBufCodecs.STRING_UTF8, TeamInvitation::name,
+            ByteBufCodecs.STRING_UTF8, TeamInvitation::leader,
+        ) { team, name, leader -> TeamInvitation(team, name, leader) }
 
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, TeamPayload> = StreamCodec.composite(
             ByteBufCodecs.optional(TEAM), { Optional.ofNullable(it.team) },
-        ) { team -> TeamPayload(team.orElse(null)) }
+            INVITATION.apply(ByteBufCodecs.list()), TeamPayload::invitations,
+        ) { team, invitations -> TeamPayload(team.orElse(null), invitations) }
     }
 }

@@ -24,7 +24,7 @@ class TeamCommandsTest {
         val dispatcher = CommandDispatcher<CommandSourceStack>()
         TeamCommands.register(dispatcher)
 
-        listOf("create Red Rockets", "leave", "leave confirm", "info").forEach {
+        listOf("create Red Rockets", "leave", "leave confirm", "info", "invite Blue", "uninvite Blue", "accept Red Rockets", "decline Red Rockets", "kick Blue", "transfer Blue", "transfer Blue confirm", "rename Blue Lagoon").forEach {
             val parsed = dispatcher.parse("iqteams $it", TestMinecraft.commandSource(permission = 0))
             assertTrue(!parsed.reader.canRead() && parsed.context.command != null, it)
         }
@@ -62,6 +62,85 @@ class TeamCommandsTest {
     }
 
     @Test
+    fun `only the leader invites, and only players without a team`() {
+        val teams = Teams()
+        val red = teams.create("Red Rockets", player).id
+        val third = UUID.randomUUID()
+        teams.create("Blue Lagoon", third)
+        val member = UUID.randomUUID()
+        teams.invite(red, member)
+        teams.join(red, member)
+        teams.invite(red, other)
+        fun refusal(leader: UUID, invited: UUID) = TeamCommands.inviteRefusal(teams, leader, invited, "Name")?.string
+
+        assertEquals("You are not in a team.", refusal(UUID.randomUUID(), other))
+        assertEquals("Only the leader of the team can do that.", refusal(member, UUID.randomUUID()))
+        assertEquals("Name is already in your team.", refusal(player, member))
+        assertEquals("Name is already in your team.", refusal(player, player))
+        assertEquals("Name is already in a team.", refusal(player, third))
+        assertEquals("Name has already been invited.", refusal(player, other))
+        assertNull(refusal(player, UUID.randomUUID()))
+    }
+
+    @Test
+    fun `only the leader kicks or transfers, and only other members`() {
+        val teams = Teams()
+        val red = teams.create("Red Rockets", player).id
+        teams.invite(red, other)
+        teams.join(red, other)
+        fun refusal(leader: UUID, member: UUID?, self: String = "team.cannot_kick_self") =
+            TeamCommands.memberRefusal(teams, leader, member, "Name", self)?.string
+
+        assertNull(refusal(player, other))
+        assertEquals("You are not in a team.", refusal(UUID.randomUUID(), other))
+        assertEquals("Only the leader of the team can do that.", refusal(other, player))
+        assertEquals("You cannot kick yourself. Use /iqteams leave to leave the team.", refusal(player, player))
+        assertEquals("You are already the leader.", refusal(player, player, "team.already_leader"))
+        assertEquals("Name is not in your team.", refusal(player, UUID.randomUUID()))
+        assertEquals("Name is not in your team.", refusal(player, null))
+    }
+
+    @Test
+    fun `only the leader renames, with a name no other team has`() {
+        val teams = Teams()
+        val red = teams.create("Red Rockets", player).id
+        teams.create("Blue Lagoon", UUID.randomUUID())
+        teams.invite(red, other)
+        teams.join(red, other)
+        fun refusal(leader: UUID, name: String) = TeamCommands.renameRefusal(teams, leader, name)?.string
+
+        assertNull(refusal(player, "Green Day"))
+        assertNull(refusal(player, "RED ROCKETS"))
+        assertEquals("The team is already called \"Red Rockets\".", refusal(player, "Red Rockets"))
+        assertEquals("A team named \"Blue Lagoon\" already exists.", refusal(player, "blue lagoon"))
+        assertEquals("A team name cannot be empty.", refusal(player, ""))
+        assertEquals("Only the leader of the team can do that.", refusal(other, "Green Day"))
+        assertEquals("You are not in a team.", refusal(UUID.randomUUID(), "Green Day"))
+    }
+
+    @Test
+    fun `the invitation has buttons to accept or decline`() {
+        val invitation = TeamCommands.invitation("Red", "Red Rockets")
+
+        assertEquals("Red invited you to join team \"Red Rockets\". [Accept] [Decline]", invitation.string)
+        val buttons = invitation.toFlatList().filter { it.style.clickEvent != null }
+        assertEquals(listOf("[Accept]", "[Decline]"), buttons.map { it.string })
+        assertEquals(listOf("/iqteams accept Red Rockets", "/iqteams decline Red Rockets"), buttons.map { it.style.clickEvent!!.value })
+        assertEquals(listOf(green, red), buttons.map { it.style.color })
+    }
+
+    @Test
+    fun `info also shows who was invited`() {
+        val invited = UUID.randomUUID()
+        val names = mapOf(player to "Red", invited to "Green")
+        val team = Team(UUID.randomUUID(), "Red Rockets", player, listOf(player), listOf(invited))
+
+        val lines = TeamCommands.describe(team, names::getValue) { false }
+
+        assertEquals(listOf("Team \"Red Rockets\"", "Leader: Red", "Members (1): Red", "Invited (1): Green"), lines.map { it.string })
+    }
+
+    @Test
     fun `info shows the leader and the members in the order they joined, offline ones in gray`() {
         val names = mapOf(player to "Red", other to "Blue")
         val team = Team(UUID.randomUUID(), "Red Rockets", other, listOf(player, other))
@@ -78,6 +157,8 @@ class TeamCommandsTest {
 
     private val white = TextColor.fromLegacyFormat(ChatFormatting.WHITE)
     private val gray = TextColor.fromLegacyFormat(ChatFormatting.GRAY)
+    private val green = TextColor.fromLegacyFormat(ChatFormatting.GREEN)
+    private val red = TextColor.fromLegacyFormat(ChatFormatting.RED)
 
     companion object {
         @JvmStatic

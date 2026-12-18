@@ -6,6 +6,7 @@ import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.StringTag
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
@@ -103,10 +104,144 @@ class TeamsTest {
     fun `teams are the same after saving and loading`() {
         val first = teams.create("Red Rockets", leader)
         val other = teams.create("Blue Lagoon", second)
+        teams.invite(first.id, third)
 
         val loaded = Teams.load(teams.save(CompoundTag(), RegistryAccess.EMPTY))
 
-        assertEquals(listOf(first, other), loaded.all.toList())
+        assertEquals(listOf(first.copy(invited = listOf(third)), other), loaded.all.toList())
+    }
+
+    @Test
+    fun `the leader can kick any other member`() {
+        val loaded = Teams.load(saved(team(leader = second, members = listOf(leader, second, third))))
+        val id = loaded.of(leader)!!.id
+
+        assertFalse(loaded.kick(id, second))
+        assertFalse(loaded.kick(id, UUID.randomUUID()))
+        assertTrue(loaded.kick(id, leader))
+
+        assertNull(loaded.of(leader))
+        assertEquals(listOf(second, third), loaded.byId(id)!!.members)
+        assertEquals(second, loaded.byId(id)!!.leader)
+    }
+
+    @Test
+    fun `the leader can give the role to another member`() {
+        val loaded = Teams.load(saved(team(leader = leader, members = listOf(leader, second))))
+        val id = loaded.of(leader)!!.id
+
+        assertFalse(loaded.transfer(id, leader))
+        assertFalse(loaded.transfer(id, third))
+        assertTrue(loaded.transfer(id, second))
+
+        assertEquals(second, loaded.byId(id)!!.leader)
+        assertEquals(listOf(leader, second), loaded.byId(id)!!.members)
+    }
+
+    @Test
+    fun `invited players see the new name`() {
+        val red = teams.create("Red Rockets", leader).id
+        teams.invite(red, third)
+        val told = mutableListOf<Collection<UUID>>()
+        teams.onChange = { told += it }
+
+        assertTrue(teams.rename(red, "Blue Rockets"))
+
+        assertEquals("Blue Rockets", teams.byId(red)!!.name)
+        assertEquals(listOf(listOf(leader, third)), told)
+        assertFalse(teams.rename(UUID.randomUUID(), "Other"))
+    }
+
+    @Test
+    fun `several teams can invite a player without a team, once each`() {
+        val red = teams.create("Red Rockets", leader).id
+        val blue = teams.create("Blue Lagoon", second).id
+
+        assertTrue(teams.invite(red, third))
+        assertFalse(teams.invite(red, third))
+        assertTrue(teams.invite(blue, third))
+        // Already in a team
+        assertFalse(teams.invite(red, second))
+        assertFalse(teams.invite(UUID.randomUUID(), third))
+
+        assertEquals(listOf(red, blue), teams.invitationsOf(third).map { it.id })
+        assertNull(teams.of(third))
+    }
+
+    @Test
+    fun `joining drops the other invitations`() {
+        val red = teams.create("Red Rockets", leader).id
+        val blue = teams.create("Blue Lagoon", second).id
+        teams.invite(red, third)
+        teams.invite(blue, third)
+
+        assertTrue(teams.join(blue, third))
+
+        assertEquals(listOf(second, third), teams.of(third)!!.members)
+        assertTrue(teams.invitationsOf(third).isEmpty())
+        assertFalse(teams.join(red, third))
+    }
+
+    @Test
+    fun `only invited players can join`() {
+        val red = teams.create("Red Rockets", leader).id
+
+        assertFalse(teams.join(red, third))
+        assertNull(teams.of(third))
+    }
+
+    @Test
+    fun `creating a team drops the invitations`() {
+        val red = teams.create("Red Rockets", leader).id
+        teams.invite(red, third)
+
+        teams.create("Green Day", third)
+
+        assertTrue(teams.byId(red)!!.invited.isEmpty())
+    }
+
+    @Test
+    fun `an invitation can be cancelled or declined once`() {
+        val red = teams.create("Red Rockets", leader).id
+        teams.invite(red, third)
+
+        assertTrue(teams.uninvite(red, third))
+        assertFalse(teams.uninvite(red, third))
+        assertTrue(teams.invitationsOf(third).isEmpty())
+    }
+
+    @Test
+    fun `invitations go with a deleted team`() {
+        val red = teams.create("Red Rockets", leader).id
+        teams.invite(red, third)
+
+        teams.leave(leader)
+
+        assertTrue(teams.invitationsOf(third).isEmpty())
+    }
+
+    @Test
+    fun `invited players are told about their invitations`() {
+        val red = teams.create("Red Rockets", leader).id
+        val told = mutableListOf<Collection<UUID>>()
+        teams.onChange = { told += it }
+
+        teams.invite(red, third)
+        teams.uninvite(red, third)
+        teams.invite(red, third)
+        teams.join(red, third)
+
+        assertEquals(listOf(listOf(leader, third), listOf(leader, third), listOf(leader, third), listOf(leader, third)), told)
+    }
+
+    @Test
+    fun `players who have a team are no longer invited when loading`() {
+        val loaded = Teams.load(saved(
+            team(members = listOf(leader), invited = listOf(second, third)),
+            team(members = listOf(second)),
+        ))
+
+        assertEquals(listOf(third), loaded.of(leader)!!.invited)
     }
 
     @Test
@@ -138,6 +273,7 @@ class TeamsTest {
         leader: UUID? = null,
         members: List<UUID> = listOf(UUID.randomUUID()),
         extra: String? = null,
+        invited: List<UUID> = emptyList(),
     ) = CompoundTag().apply {
         putString("id", id)
         putString("name", name)
@@ -146,6 +282,7 @@ class TeamsTest {
             members.forEach { add(StringTag.valueOf(it.toString())) }
             if (extra != null) add(StringTag.valueOf(extra))
         })
+        put("invited", ListTag().apply { invited.forEach { add(StringTag.valueOf(it.toString())) } })
     }
 
     companion object {

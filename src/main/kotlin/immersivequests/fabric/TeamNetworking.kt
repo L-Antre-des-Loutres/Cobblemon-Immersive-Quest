@@ -1,69 +1,135 @@
 package immersivequests.fabric
 
+import com.mojang.authlib.GameProfile
 import immersivequests.ImmersiveQuests
 import immersivequests.command.TeamCommands
-import immersivequests.model.Team
 import immersivequests.model.TeamInfo
-import immersivequests.network.CreateTeamPayload
-import immersivequests.network.LeaveTeamPayload
+import immersivequests.model.TeamInvitation
+import immersivequests.network.InvitablePlayersPayload
 import immersivequests.network.TeamPayload
 import immersivequests.network.TeamRefusalPayload
+import immersivequests.network.TeamRequestPayload
+import immersivequests.network.TeamRequestPayload.Action
 import immersivequests.storage.Teams
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
+import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.util.StringUtil
 import java.util.UUID
 
-/** Keeps each player's tablet up to date with their team, and takes the tablet's requests. The server checks everything again. */
+/** Keeps each player's tablet up to date with their team and invitations, and takes the tablet's requests. The server checks everything again. */
 object TeamNetworking {
     fun register() {
         PayloadTypeRegistry.playS2C().register(TeamPayload.TYPE, TeamPayload.CODEC)
         PayloadTypeRegistry.playS2C().register(TeamRefusalPayload.TYPE, TeamRefusalPayload.CODEC)
-        PayloadTypeRegistry.playC2S().register(CreateTeamPayload.TYPE, CreateTeamPayload.CODEC)
-        PayloadTypeRegistry.playC2S().register(LeaveTeamPayload.TYPE, LeaveTeamPayload.CODEC)
-        ServerPlayNetworking.registerGlobalReceiver(CreateTeamPayload.TYPE) { payload, context -> create(context.player(), payload.name) }
-        ServerPlayNetworking.registerGlobalReceiver(LeaveTeamPayload.TYPE) { _, context -> leave(context.player()) }
+        PayloadTypeRegistry.playS2C().register(InvitablePlayersPayload.TYPE, InvitablePlayersPayload.CODEC)
+        PayloadTypeRegistry.playC2S().register(TeamRequestPayload.TYPE, TeamRequestPayload.CODEC)
+        ServerPlayNetworking.registerGlobalReceiver(TeamRequestPayload.TYPE) { payload, context -> handle(context.player(), payload) }
 
         ServerLifecycleEvents.SERVER_STARTED.register { server ->
             Teams.of(server).onChange = { players -> players.forEach { id -> server.playerList.getPlayer(id)?.let { send(it) } } }
         }
-        // The other members see them come online and go offline
+        // Their team and the teams that invited them see them come online and go offline
         ServerPlayConnectionEvents.JOIN.register { handler, _, server ->
-            val team = Teams.of(server).of(handler.player.uuid)
-            if (team == null) send(handler.player) else sendToMembers(server, team)
+            send(handler.player)
+            sendToTeamsOf(server, handler.player.uuid)
         }
         ServerPlayConnectionEvents.DISCONNECT.register { handler, server ->
             // Still in the player list at this point
-            Teams.of(server).of(handler.player.uuid)?.let { sendToMembers(server, it, offline = handler.player.uuid) }
+            sendToTeamsOf(server, handler.player.uuid, offline = handler.player.uuid)
         }
     }
 
-    private fun create(player: ServerPlayer, name: String) {
+    // Once done, Teams.onChange sends the new team to everyone involved
+    private fun handle(player: ServerPlayer, request: TeamRequestPayload) {
+        val server = player.server
+        val teams = Teams.of(server)
+        val argument = request.argument
+        val refusal = when (request.action) {
+            Action.CREATE -> TeamCommands.create(player, argument)
+            Action.LEAVE -> TeamCommands.leave(player)
+            Action.INVITE -> return invite(player, argument)
+            Action.UNINVITE -> {
+                val invited = parse(argument)
+                TeamCommands.uninvite(player, invited, invited?.let { TeamCommands.nameOf(server, it) } ?: argument)
+            }
+            Action.ACCEPT, Action.DECLINE -> {
+                val team = parse(argument)?.let(teams::byId)
+                if (request.action == Action.ACCEPT) TeamCommands.accept(player, team, team?.name ?: argument)
+                else TeamCommands.decline(player, team, team?.name ?: argument)
+            }
+            Action.LIST_INVITABLE -> {
+                send(player, InvitablePlayersPayload(invitable(player)))
+                null
+            }
+            Action.KICK, Action.TRANSFER -> {
+                val member = parse(argument)
+                val name = member?.let { TeamCommands.nameOf(server, it) } ?: argument
+                if (request.action == Action.KICK) TeamCommands.kick(player, member, name) else TeamCommands.transfer(player, member, name)
+            }
+            Action.RENAME -> TeamCommands.rename(player, argument)
+        }
+        refuse(player, refusal)
+    }
+
+    /** Also players who are offline: their name is looked up without making the server wait. */
+    private fun invite(leader: ServerPlayer, name: String) {
+        val server = leader.server
+        val online = server.playerList.getPlayerByName(name)
+        if (online != null) return refuse(leader, TeamCommands.invite(leader, online.gameProfile))
+        val cache = server.profileCache
+        if (!StringUtil.isValidPlayerName(name) || cache == null) return refuse(leader, ImmersiveQuests.message("team.unknown_player", name))
+        cache.getAsync(name).thenAccept { found ->
+            server.execute {
+                val profile: GameProfile? = found.orElse(null)
+                refuse(leader, if (profile == null) ImmersiveQuests.message("team.unknown_player", name) else TeamCommands.invite(leader, profile))
+            }
+        }
+    }
+
+    /** The players online without a team and not invited yet by the player's team, by name. */
+    private fun invitable(player: ServerPlayer): List<TeamInfo.Member> {
         val teams = Teams.of(player.server)
-        val refusal = TeamCommands.createRefusal(teams, player.uuid, name)
-        // Once created, the team is sent like after any change
-        if (refusal == null) teams.create(name, player.uuid) else send(player, TeamRefusalPayload(refusal))
+        val invited = teams.of(player.uuid)?.invited.orEmpty()
+        return player.server.playerList.players
+            .filter { teams.of(it.uuid) == null && it.uuid !in invited && it != player }
+            .map { TeamInfo.Member(it.uuid, it.gameProfile.name, true) }
+            .sortedBy { it.name.lowercase() }
     }
 
-    private fun leave(player: ServerPlayer) {
-        if (TeamCommands.leave(player.server, player) == null) send(player, TeamRefusalPayload(ImmersiveQuests.message("team.no_team")))
+    private fun refuse(player: ServerPlayer, refusal: Component?) {
+        if (refusal != null) send(player, TeamRefusalPayload(refusal))
     }
 
-    /** Sends the player their team, or that they have none. [offline] is a member leaving the server. */
+    /** Sends the player their team, or that they have none, and their invitations. [offline] is a player leaving the server. */
     private fun send(player: ServerPlayer, offline: UUID? = null) {
         val server = player.server
-        val team = Teams.of(server).of(player.uuid)?.let { team ->
+        val teams = Teams.of(server)
+        val team = teams.of(player.uuid)?.let { team ->
             TeamInfo.of(team, { TeamCommands.nameOf(server, it) }, { it != offline && server.playerList.getPlayer(it) != null })
         }
-        send(player, TeamPayload(team))
+        val invitations = teams.invitationsOf(player.uuid).map { TeamInvitation(it.id, it.name, TeamCommands.nameOf(server, it.leader)) }
+        send(player, TeamPayload(team, invitations))
     }
 
-    private fun sendToMembers(server: MinecraftServer, team: Team, offline: UUID? = null) =
-        team.members.filter { it != offline }.forEach { id -> server.playerList.getPlayer(id)?.let { send(it, offline) } }
+    /** To the other members online of the player's team and of the teams that invited them. */
+    private fun sendToTeamsOf(server: MinecraftServer, player: UUID, offline: UUID? = null) {
+        val teams = Teams.of(server)
+        (listOfNotNull(teams.of(player)) + teams.invitationsOf(player)).flatMap { it.members }.distinct()
+            .filter { it != player }
+            .forEach { id -> server.playerList.getPlayer(id)?.let { send(it, offline) } }
+    }
+
+    private fun parse(id: String): UUID? = try {
+        UUID.fromString(id)
+    } catch (_: IllegalArgumentException) {
+        null
+    }
 
     private fun send(player: ServerPlayer, payload: CustomPacketPayload) {
         // Players without the mod have no tablet

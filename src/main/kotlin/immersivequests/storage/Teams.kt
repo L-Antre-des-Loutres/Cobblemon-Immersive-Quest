@@ -11,11 +11,14 @@ import net.minecraft.server.MinecraftServer
 import net.minecraft.world.level.saveddata.SavedData
 import java.util.UUID
 
-/** Every team of the world, in the order they were created, saved in the world's `data` folder. A player is in one team at most. */
+/**
+ * Every team of the world, in the order they were created, with their pending invitations, saved in the world's `data` folder.
+ * A player is in one team at most. Several teams can invite the same player, as long as they have no team.
+ */
 class Teams : SavedData() {
     private val teams = linkedMapOf<UUID, Team>()
 
-    /** Called with the players whose team changed, to tell their game about it: the creator, or everyone who was in the team someone left. */
+    /** Called with the players whose team or invitations changed, to tell their game about it: the members and invited players of each team involved. */
     var onChange: (Collection<UUID>) -> Unit = {}
 
     val all: Collection<Team> get() = teams.values
@@ -28,27 +31,97 @@ class Teams : SavedData() {
     /** The team with this name, ignoring case. */
     fun named(name: String): Team? = teams.values.find { it.name.equals(name, ignoreCase = true) }
 
-    /** Makes [leader] the only member of a new team. The name and the player must have been checked before. */
+    /** The teams that invited the player, in the order they were created. */
+    fun invitationsOf(player: UUID): List<Team> = teams.values.filter { player in it.invited }
+
+    /** Makes [leader] the only member of a new team, and drops their invitations. The name and the player must have been checked before. */
     fun create(name: String, leader: UUID): Team {
+        val inviting = dropInvitations(leader)
         val team = Team(UUID.randomUUID(), name, leader, listOf(leader))
         teams[team.id] = team
-        setDirty()
-        onChange(team.members)
+        changed(inviting + team)
         return team
     }
 
     /**
-     * Takes the player out of their team. The oldest member leads when the leader leaves, and the team is deleted when its last member leaves.
-     * Returns the team as it was before, or null if the player had none.
+     * Takes the player out of their team. The oldest member leads when the leader leaves, and the team is deleted with its invitations
+     * when its last member leaves. Returns the team as it was before, or null if the player had none.
      */
     fun leave(player: UUID): Team? {
         val team = of(player) ?: return null
         val members = team.members - player
         if (members.isEmpty()) teams.remove(team.id)
         else teams[team.id] = team.copy(leader = if (team.leader == player) members.first() else team.leader, members = members)
-        setDirty()
-        onChange(team.members)
+        changed(listOf(team))
         return team
+    }
+
+    /** Takes a member other than the leader out of the team. Returns false if they are not one. */
+    fun kick(team: UUID, player: UUID): Boolean {
+        val kicking = teams[team] ?: return false
+        if (player !in kicking.members || player == kicking.leader) return false
+        teams[team] = kicking.copy(members = kicking.members - player)
+        changed(listOf(kicking))
+        return true
+    }
+
+    /** Makes another member the leader. Returns false if they are not a member, or already the leader. */
+    fun transfer(team: UUID, player: UUID): Boolean {
+        val transferring = teams[team] ?: return false
+        if (player !in transferring.members || player == transferring.leader) return false
+        teams[team] = transferring.copy(leader = player)
+        changed(listOf(transferring))
+        return true
+    }
+
+    /** The name must have been checked before. Returns false if the team does not exist. */
+    fun rename(team: UUID, name: String): Boolean {
+        val renaming = teams[team] ?: return false
+        teams[team] = renaming.copy(name = name)
+        changed(listOf(renaming))
+        return true
+    }
+
+    /** Returns false if the team does not exist, or the player already has a team or was already invited by it. */
+    fun invite(team: UUID, player: UUID): Boolean {
+        val inviting = teams[team] ?: return false
+        if (of(player) != null || player in inviting.invited) return false
+        teams[team] = inviting.copy(invited = inviting.invited + player)
+        changed(listOf(inviting))
+        return true
+    }
+
+    /** Cancels or declines an invitation. Returns false if there was none. */
+    fun uninvite(team: UUID, player: UUID): Boolean {
+        val inviting = teams[team] ?: return false
+        if (player !in inviting.invited) return false
+        teams[team] = inviting.copy(invited = inviting.invited - player)
+        changed(listOf(inviting))
+        return true
+    }
+
+    /** Accepts an invitation: the player becomes the newest member and their other invitations are dropped. Returns false if they were not invited. */
+    fun join(team: UUID, player: UUID): Boolean {
+        if (teams[team]?.invited?.contains(player) != true) return false
+        val inviting = dropInvitations(player)
+        val joined = teams.getValue(team)
+        teams[team] = joined.copy(members = joined.members + player)
+        changed(inviting)
+        return true
+    }
+
+    /** Returns the teams that had invited the player, as they were before. */
+    private fun dropInvitations(player: UUID): List<Team> {
+        val inviting = invitationsOf(player)
+        inviting.forEach { teams[it.id] = it.copy(invited = it.invited - player) }
+        return inviting
+    }
+
+    /** Saves, and tells about everyone who was or is in these teams, or invited by them. [before] is how the teams were before the change. */
+    private fun changed(before: List<Team>) {
+        setDirty()
+        val after = before.mapNotNull { teams[it.id] }
+        onChange((before + after).flatMap { it.members + it.invited }.distinct())
     }
 
     override fun save(tag: CompoundTag, registries: HolderLookup.Provider): CompoundTag {
@@ -57,11 +130,14 @@ class Teams : SavedData() {
                 putString(ID, team.id.toString())
                 putString(NAME, team.name)
                 putString(LEADER, team.leader.toString())
-                put(MEMBERS, team.members.mapTo(ListTag()) { StringTag.valueOf(it.toString()) })
+                put(MEMBERS, saveIds(team.members))
+                put(INVITED, saveIds(team.invited))
             }
         })
         return tag
     }
+
+    private fun saveIds(players: List<UUID>) = players.mapTo(ListTag()) { StringTag.valueOf(it.toString()) }
 
     companion object {
         private const val TEAMS = "teams"
@@ -69,6 +145,7 @@ class Teams : SavedData() {
         private const val NAME = "name"
         private const val LEADER = "leader"
         private const val MEMBERS = "members"
+        private const val INVITED = "invited"
 
         // No data fixer: those only update Minecraft's own files.
         // Minecraft accepts null there, but the mark saying so is lost in the renamed game files
@@ -78,23 +155,27 @@ class Teams : SavedData() {
         /** The teams of the world, loaded the first time they are needed. */
         fun of(server: MinecraftServer): Teams = server.overworld().dataStorage.computeIfAbsent(FACTORY, "${ImmersiveQuests.MOD_ID}_teams")
 
-        // Skips damaged teams and members: if loading failed, Minecraft would start empty and overwrite every team
+        // Skips damaged teams and players: if loading failed, Minecraft would start empty and overwrite every team
         internal fun load(tag: CompoundTag) = Teams().apply {
             tag.getList(TEAMS, Tag.TAG_COMPOUND.toInt()).forEach { entry ->
                 val saved = entry as CompoundTag
                 val id = parse(saved.getString(ID))
                 val name = saved.getString(NAME)
                 // A player found in an earlier team stays there
-                val members = saved.getList(MEMBERS, Tag.TAG_STRING.toInt()).mapNotNull { parse(it.asString) }
-                    .distinct().filter { member -> teams.values.none { member in it.members } }
+                val members = loadIds(saved, MEMBERS).filter { member -> teams.values.none { member in it.members } }
                 if (id == null || id in teams || name.isBlank() || members.isEmpty()) {
                     ImmersiveQuests.LOGGER.error(ImmersiveQuests.message("team.skipped_team", saved.toString()).string)
                     return@forEach
                 }
                 val leader = parse(saved.getString(LEADER))?.takeIf { it in members } ?: members.first()
-                teams[id] = Team(id, name, leader, members)
+                // Missing in worlds saved before invitations
+                teams[id] = Team(id, name, leader, members, loadIds(saved, INVITED))
             }
+            // Only players without a team can be invited
+            teams.values.toList().forEach { team -> teams[team.id] = team.copy(invited = team.invited.filter { of(it) == null }) }
         }
+
+        private fun loadIds(saved: CompoundTag, list: String) = saved.getList(list, Tag.TAG_STRING.toInt()).mapNotNull { parse(it.asString) }.distinct()
 
         private fun parse(id: String): UUID? = try {
             UUID.fromString(id)

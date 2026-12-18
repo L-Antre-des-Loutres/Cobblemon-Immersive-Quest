@@ -2,13 +2,15 @@ package immersivequests.fabric
 
 import immersivequests.model.QuestLibrary
 import immersivequests.model.TeamInfo
+import immersivequests.model.TeamInvitation
 import immersivequests.network.AbandonQuestPayload
-import immersivequests.network.CreateTeamPayload
-import immersivequests.network.LeaveTeamPayload
+import immersivequests.network.InvitablePlayersPayload
 import immersivequests.network.QuestLibraryPayload
 import immersivequests.network.QuestProgressPayload
 import immersivequests.network.TeamPayload
 import immersivequests.network.TeamRefusalPayload
+import immersivequests.network.TeamRequestPayload
+import immersivequests.network.TeamRequestPayload.Action
 import immersivequests.screen.QuestInterfaceScreen
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
@@ -18,6 +20,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
+import java.util.UUID
 
 object ImmersiveQuestsFabricClient : ClientModInitializer {
     private val NO_QUESTS = QuestLibrary(emptyList(), emptyList(), emptyList())
@@ -39,20 +42,53 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
     var team: TeamInfo? = null
         private set
 
+    /** The invitations the player received and has not answered, oldest team first. For the team page, rebuilt each time they change. */
+    var invitations = emptyList<TeamInvitation>()
+        private set
+
+    /** The answer to [requestInvitablePlayers]: players online without a team and not invited yet, by name. Empty until it comes. */
+    var invitablePlayers = emptyList<TeamInfo.Member>()
+        private set
+
     /** Why the server refused the last team request, until the next request. For the team page, rebuilt when it comes. */
     var teamRefusal: Component? = null
         private set
 
-    /** Asks the server, which sends the new [team] or a [teamRefusal]. The server checks the name, so the page does not have to. */
-    fun createTeam(name: String) {
-        teamRefusal = null
-        ClientPlayNetworking.send(CreateTeamPayload(name))
-    }
+    // Every request below is checked again by the server, which answers with the new team and invitations, or a teamRefusal
 
-    /** Asks the server, which sends the new [team]. Leaves at once: the page asks for a confirmation first, at least for the last member. */
-    fun leaveTeam() {
+    /** The server checks the name, so the page does not have to. */
+    fun createTeam(name: String) = request(Action.CREATE, name)
+
+    /** Leaves at once: the page asks for a confirmation first, at least for the last member, since the team is then deleted. */
+    fun leaveTeam() = request(Action.LEAVE)
+
+    /** Leader only. Also a player who is offline, by the name they play with. */
+    fun invite(name: String) = request(Action.INVITE, name)
+
+    /** Leader only: cancels an invitation, one of [TeamInfo.invited]. */
+    fun uninvite(player: UUID) = request(Action.UNINVITE, player.toString())
+
+    /** [team] is [TeamInvitation.team]. */
+    fun acceptInvitation(team: UUID) = request(Action.ACCEPT, team.toString())
+
+    /** [team] is [TeamInvitation.team]. */
+    fun declineInvitation(team: UUID) = request(Action.DECLINE, team.toString())
+
+    /** For a list to pick who to invite. The answer comes in [invitablePlayers], and the screen is rebuilt. */
+    fun requestInvitablePlayers() = request(Action.LIST_INVITABLE)
+
+    /** Leader only: takes another member, one of [TeamInfo.members], out of the team. */
+    fun kick(member: UUID) = request(Action.KICK, member.toString())
+
+    /** Leader only: makes another member the leader. Done at once: the page asks for a confirmation first, since only they can give it back. */
+    fun transferLeadership(member: UUID) = request(Action.TRANSFER, member.toString())
+
+    /** Leader only. The server checks the name like for [createTeam]; changing only the case is allowed. */
+    fun renameTeam(name: String) = request(Action.RENAME, name)
+
+    private fun request(action: Action, argument: String = "") {
         teamRefusal = null
-        ClientPlayNetworking.send(LeaveTeamPayload)
+        ClientPlayNetworking.send(TeamRequestPayload(action, argument))
     }
 
     private fun rebuildScreen(client: Minecraft) = (client.screen as? QuestInterfaceScreen)?.rebuild()
@@ -71,6 +107,11 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
         }
         ClientPlayNetworking.registerGlobalReceiver(TeamPayload.TYPE) { payload, context ->
             team = payload.team
+            invitations = payload.invitations
+            rebuildScreen(context.client())
+        }
+        ClientPlayNetworking.registerGlobalReceiver(InvitablePlayersPayload.TYPE) { payload, context ->
+            invitablePlayers = payload.players
             rebuildScreen(context.client())
         }
         ClientPlayNetworking.registerGlobalReceiver(TeamRefusalPayload.TYPE) { payload, context ->
@@ -82,6 +123,8 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
             completed = emptySet()
             counts = emptyMap()
             team = null
+            invitations = emptyList()
+            invitablePlayers = emptyList()
             teamRefusal = null
         }
 
