@@ -202,6 +202,16 @@ class ReadQuestsTest {
     }
 
     @Test
+    fun `reads every goal`() {
+        val steps = listOf("catch", "ko", "defeat", "evolve").joinToString { """{"id": "$it", "text": "A", "$it": "zubat"}""" }
+        val library = read("my_pack:quest" to """{"title": "Q", "text": "T", "side_quest": true, "steps": [$steps]}""")
+
+        val goals = library.quests.single().steps.map { it.goal }
+        val kinds = listOf(Goal.Kind.CATCH, Goal.Kind.KO, Goal.Kind.DEFEAT, Goal.Kind.EVOLVE)
+        assertEquals(kinds.map { Goal(it, "zubat") }, goals)
+    }
+
+    @Test
     fun `complete_at defaults to the last step`() {
         val library = read("my_pack:quest" to """{"title": "Q", "text": "T", "side_quest": true, "steps": [{"id": "a", "text": "A"}]}""")
 
