@@ -16,6 +16,7 @@ class DialogueCheckTest {
             "q.player.immersivequests_complete_quest( 'my_pack:first', true );"
             "q.player.Immersivequests_Is_Quest_Available('my_pack:first')"
             "q.player.immersivequests_accept_quest('my_pack:side')"
+            "q.player.immersivequests_abandon_quest('my_pack:side')"
         """
 
         assertEquals(emptyList<String>(), problems(text))
@@ -43,6 +44,13 @@ class DialogueCheckTest {
         val expected = "my_pack:professor: this dialogue uses \"immersivequests_accept_quest\" with \"my_pack:first\", which is not a side quest"
 
         assertEquals(listOf(expected), problems("q.player.immersivequests_accept_quest('my_pack:first')"))
+    }
+
+    @Test
+    fun `abandoning a story quest is reported`() {
+        val expected = "my_pack:professor: this dialogue uses \"immersivequests_abandon_quest\" with \"my_pack:first\", which is not a side quest"
+
+        assertEquals(listOf(expected), problems("q.player.immersivequests_abandon_quest('my_pack:first')"))
     }
 
     @Test

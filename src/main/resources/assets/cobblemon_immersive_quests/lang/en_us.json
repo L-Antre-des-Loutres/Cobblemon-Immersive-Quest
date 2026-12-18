@@ -69,6 +69,7 @@
   "cobblemon_immersive_quests.script.locked_quest": "Dialogue script: \"%s\" was not completed, because the player has not unlocked it.",
   "cobblemon_immersive_quests.script.not_accepted": "Dialogue script: \"%s\" was not completed, because the player has not accepted it.",
   "cobblemon_immersive_quests.script.story_quest": "Dialogue script: \"%s\" was not accepted, because it is not a side quest.",
+  "cobblemon_immersive_quests.script.story_quest_abandon": "Dialogue script: \"%s\" was not abandoned, because it is not a side quest.",
   "cobblemon_immersive_quests.script.unknown_quest": "Dialogue script: %s was used with \"%s\", which is not a loaded quest.",
 
   "cobblemon_immersive_quests.warning.several_stories": "Warning: main story chapters come from several datapacks (%s). They will work, but won't be shown separately."

@@ -15,7 +15,8 @@ import java.util.UUID
 /** What quest creators can use in Cobblemon's dialogue files: `q.player.immersivequests_complete_quest('my_pack:my_quest')` */
 object QuestFunctions {
     /** The functions that only make sense for side quests. */
-    internal val sideQuestNames = setOf("immersivequests_accept_quest", "immersivequests_is_quest_accepted")
+    internal val sideQuestNames =
+        setOf("immersivequests_accept_quest", "immersivequests_is_quest_accepted", "immersivequests_abandon_quest")
 
     val names: Set<String> = functions(Util.NIL_UUID, ::QuestProgress, { QuestLibrary(emptyList(), emptyList(), emptyList()) }).keys
 
@@ -51,6 +52,14 @@ object QuestFunctions {
                 if (quest.chapter == null) progress().accept(player, quest.id)
                 else {
                     ImmersiveQuests.LOGGER.warn(ImmersiveQuests.message("script.story_quest", quest.id.toString()).string)
+                    false
+                }
+            },
+            // Also abandons a side quest whose creator does not let players abandon it. Returns false if nothing changed
+            function("immersivequests_abandon_quest") { quest, _ ->
+                if (quest.chapter == null) progress().abandon(player, quest.id)
+                else {
+                    ImmersiveQuests.LOGGER.warn(ImmersiveQuests.message("script.story_quest_abandon", quest.id.toString()).string)
                     false
                 }
             },

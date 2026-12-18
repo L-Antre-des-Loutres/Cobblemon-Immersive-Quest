@@ -31,7 +31,7 @@ class QuestFunctionsTest {
     private val player = UUID.randomUUID()
     private val library = QuestLibrary(
         listOf(Chapter(id("one"), Component.literal("One"), 0)),
-        listOf(quest("first"), quest("second"), quest("side").copy(chapter = null)),
+        listOf(quest("first"), quest("second"), quest("side").copy(chapter = null), quest("kept").copy(chapter = null, canAbandon = false)),
         emptyList(),
     )
 
@@ -99,6 +99,36 @@ class QuestFunctionsTest {
         assertEquals(listOf("Dialogue script: \"my_pack:side\" was not completed, because the player has not accepted it."), logged)
 
         assertTrue(run("immersivequests_complete_quest('my_pack:side', true)"))
+    }
+
+    @Test
+    fun `abandoned side quest can be accepted again`() {
+        assertFalse(run("immersivequests_abandon_quest('my_pack:side')"))
+        run("immersivequests_accept_quest('my_pack:side')")
+
+        assertTrue(run("immersivequests_abandon_quest('my_pack:side')"))
+        assertTrue(progress.acceptedBy(player).isEmpty())
+        assertTrue(run("immersivequests_is_quest_available('my_pack:side')"))
+        assertFalse(run("immersivequests_abandon_quest('my_pack:side')"))
+        assertTrue(logged.isEmpty())
+    }
+
+    @Test
+    fun `abandoning ignores the creator's choice but never undoes a completed quest`() {
+        run("immersivequests_accept_quest('my_pack:kept')")
+        assertTrue(run("immersivequests_abandon_quest('my_pack:kept')"))
+
+        run("immersivequests_accept_quest('my_pack:side')")
+        run("immersivequests_complete_quest('my_pack:side')")
+        assertFalse(run("immersivequests_abandon_quest('my_pack:side')"))
+        assertEquals(setOf(id("side")), progress.completedBy(player))
+    }
+
+    @Test
+    fun `story quest cannot be abandoned`() {
+        assertFalse(run("immersivequests_abandon_quest('my_pack:first')"))
+
+        assertEquals(listOf("Dialogue script: \"my_pack:first\" was not abandoned, because it is not a side quest."), logged)
     }
 
     @Test
