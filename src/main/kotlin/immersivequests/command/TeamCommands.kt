@@ -12,6 +12,7 @@ import net.minecraft.commands.Commands
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.ComponentUtils
 import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerPlayer
 import java.util.UUID
 
 /** `/iqteams`, open to every player, unlike `/immersivequests`. Each player acts on their own team. */
@@ -71,19 +72,25 @@ object TeamCommands {
             return 0
         }
 
-        teams.leave(player.uuid)
-        val remaining = teams.byId(team.id)
-        if (remaining == null) {
-            source.sendSuccess({ ImmersiveQuests.message("team.left_deleted", team.name) }, false)
-            return 1
-        }
-
-        source.sendSuccess({ ImmersiveQuests.message("team.left", team.name) }, false)
-        tellMembers(source.server, remaining, ImmersiveQuests.message("team.member_left", player.gameProfile.name))
-        if (remaining.leader != team.leader) {
-            tellMembers(source.server, remaining, ImmersiveQuests.message("team.new_leader", nameOf(source.server, remaining.leader)))
-        }
+        leave(source.server, player)
+        val message = if (teams.byId(team.id) == null) "team.left_deleted" else "team.left"
+        source.sendSuccess({ ImmersiveQuests.message(message, team.name) }, false)
         return 1
+    }
+
+    /**
+     * Takes the player out of their team and tells the members still online, also about a new leader.
+     * Returns the team as it was before, or null if they had none. Used by the command and the tablet.
+     */
+    fun leave(server: MinecraftServer, player: ServerPlayer): Team? {
+        val teams = Teams.of(server)
+        val team = teams.leave(player.uuid) ?: return null
+        val remaining = teams.byId(team.id) ?: return team
+        tellMembers(server, remaining, ImmersiveQuests.message("team.member_left", player.gameProfile.name))
+        if (remaining.leader != team.leader) {
+            tellMembers(server, remaining, ImmersiveQuests.message("team.new_leader", nameOf(server, remaining.leader)))
+        }
+        return team
     }
 
     private fun info(context: CommandContext<CommandSourceStack>): Int {
@@ -114,7 +121,7 @@ object TeamCommands {
         team.members.forEach { server.playerList.getPlayer(it)?.sendSystemMessage(message) }
 
     /** Also for players who are offline, as long as the server has seen them. */
-    private fun nameOf(server: MinecraftServer, player: UUID): String =
+    fun nameOf(server: MinecraftServer, player: UUID): String =
         server.playerList.getPlayer(player)?.gameProfile?.name
             ?: server.profileCache?.get(player)?.orElse(null)?.name
             ?: player.toString()

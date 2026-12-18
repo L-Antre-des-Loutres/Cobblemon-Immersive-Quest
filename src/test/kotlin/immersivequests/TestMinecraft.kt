@@ -26,7 +26,7 @@ object TestMinecraft {
      * Someone running commands, without a world or a server: enough to check which commands they can use.
      * Minecraft accepts null there, but the mark saying so is lost in the renamed game files.
      */
-    @Suppress("NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
+    @Suppress("TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
     fun commandSource(permission: Int) =
         CommandSourceStack(CommandSource.NULL, Vec3.ZERO, Vec2.ZERO, null, permission, "Test", Component.literal("Test"), null, null)
 

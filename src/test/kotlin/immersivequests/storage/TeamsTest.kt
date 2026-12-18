@@ -76,6 +76,20 @@ class TeamsTest {
     }
 
     @Test
+    fun `tells which players to update`() {
+        val told = mutableListOf<Collection<UUID>>()
+        val loaded = Teams.load(saved(team(leader = leader, members = listOf(leader, second))))
+        loaded.onChange = { told += it }
+
+        loaded.create("Blue Lagoon", third)
+        loaded.leave(second)
+        loaded.leave(UUID.randomUUID())
+
+        // The one who left too, since they no longer have a team
+        assertEquals(listOf(listOf(third), listOf(leader, second)), told)
+    }
+
+    @Test
     fun `leaving without a team changes nothing`() {
         teams.create("Red Rockets", leader)
         teams.isDirty = false

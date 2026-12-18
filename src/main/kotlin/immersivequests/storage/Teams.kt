@@ -15,6 +15,9 @@ import java.util.UUID
 class Teams : SavedData() {
     private val teams = linkedMapOf<UUID, Team>()
 
+    /** Called with the players whose team changed, to tell their game about it: the creator, or everyone who was in the team someone left. */
+    var onChange: (Collection<UUID>) -> Unit = {}
+
     val all: Collection<Team> get() = teams.values
 
     fun byId(id: UUID): Team? = teams[id]
@@ -30,6 +33,7 @@ class Teams : SavedData() {
         val team = Team(UUID.randomUUID(), name, leader, listOf(leader))
         teams[team.id] = team
         setDirty()
+        onChange(team.members)
         return team
     }
 
@@ -43,6 +47,7 @@ class Teams : SavedData() {
         if (members.isEmpty()) teams.remove(team.id)
         else teams[team.id] = team.copy(leader = if (team.leader == player) members.first() else team.leader, members = members)
         setDirty()
+        onChange(team.members)
         return team
     }
 
@@ -67,7 +72,7 @@ class Teams : SavedData() {
 
         // No data fixer: those only update Minecraft's own files.
         // Minecraft accepts null there, but the mark saying so is lost in the renamed game files
-        @Suppress("NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
+        @Suppress("TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
         private val FACTORY = Factory(::Teams, { tag, _ -> load(tag) }, null)
 
         /** The teams of the world, loaded the first time they are needed. */
