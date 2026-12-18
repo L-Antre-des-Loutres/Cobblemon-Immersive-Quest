@@ -25,6 +25,11 @@ object PokemonGoals {
                 }
             }
         }
+        // Matched against what the Pokémon evolved into, for the player who owns it
+        CobblemonEvents.EVOLUTION_COMPLETE.subscribe { event ->
+            val owner = event.pokemon.getOwnerPlayer() ?: return@subscribe
+            count(Goal.Kind.EVOLVE, owner, event.pokemon)
+        }
     }
 
     private fun count(kind: Goal.Kind, player: ServerPlayer, pokemon: Pokemon) {
