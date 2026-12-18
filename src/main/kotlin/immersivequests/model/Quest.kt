@@ -12,6 +12,8 @@ data class Quest(
     val order: Int,
     val whenLocked: WhenLocked = WhenLocked.HIDDEN,
     val locked: Boolean = false,
+    /** Whether the player can abandon this side quest after accepting it. */
+    val canAbandon: Boolean = true,
 ) {
     /** What a player sees before unlocking it, without the story, or null if nothing. */
     fun lock(): Quest? = when (whenLocked) {

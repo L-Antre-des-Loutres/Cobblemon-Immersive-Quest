@@ -139,6 +139,28 @@ class ReadQuestsTest {
     }
 
     @Test
+    fun `side quests can be abandoned unless their creator says no`() {
+        val library = read(
+            "my_pack:default" to """{"title": "Q", "text": "T", "side_quest": true}""",
+            "my_pack:kept" to """{"title": "Q", "text": "T", "side_quest": true, "can_abandon": false}""",
+        )
+
+        assertEquals(listOf(true, false), library.sideQuests.sortedBy { it.id }.map { it.canAbandon })
+    }
+
+    @Test
+    fun `reports can_abandon in story quests and bad can_abandon`() {
+        assertProblem(
+            "a story quest cannot have \"can_abandon\"",
+            """{"title": "Q", "text": "T", "chapter": "my_pack:chapter_1", "can_abandon": false}""",
+        )
+        assertProblem(
+            "\"can_abandon\" must be true or false",
+            """{"title": "Q", "text": "T", "side_quest": true, "can_abandon": "no"}""",
+        )
+    }
+
+    @Test
     fun `reports bad side_quest`() {
         assertProblem("\"side_quest\" must be true or false", """{"title": "Q", "text": "T", "side_quest": "yes"}""")
     }

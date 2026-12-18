@@ -37,6 +37,15 @@ class QuestProgress : SavedData() {
         return added
     }
 
+    /** Clears a quest the player accepted, so it can be accepted again. Returns false if they had not accepted it. */
+    fun abandon(player: UUID, quest: ResourceLocation): Boolean {
+        val quests = players[player] ?: return false
+        if (!quests.accepted.remove(quest)) return false
+        if (quests.accepted.isEmpty() && quests.completed.isEmpty()) players.remove(player)
+        changed(player)
+        return true
+    }
+
     /** Returns false if the player had already completed it. */
     fun complete(player: UUID, quest: ResourceLocation): Boolean = complete(player, listOf(quest))
 

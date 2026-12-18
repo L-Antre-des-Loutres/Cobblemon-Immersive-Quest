@@ -47,6 +47,7 @@ object QuestCommands {
                 .requires { it.hasPermission(Commands.LEVEL_GAMEMASTERS) }
                 .then(Commands.literal("list").then(packAndChapter(::list)))
                 .then(playerCommand("accept") { then(sideQuestArgument().executes(::accept)) })
+                .then(playerCommand("abandon") { then(sideQuestArgument().executes(::abandon)) })
                 .then(playerCommand("complete") {
                     then(
                         questArgument()
@@ -182,6 +183,29 @@ object QuestCommands {
         quest.chapter != null -> ImmersiveQuests.message("progress.not_a_side_quest", quest.title)
         quest.id in completed -> ImmersiveQuests.message("progress.already_completed", player, quest.title)
         quest.id in accepted -> ImmersiveQuests.message("progress.already_accepted", player, quest.title)
+        else -> null
+    }
+
+    /** Also abandons side quests whose creator does not let players abandon them. */
+    private fun abandon(context: CommandContext<CommandSourceStack>): Int {
+        val quest = loadedQuest(context) ?: return 0
+        return changeProgress(context, { ImmersiveQuests.message("progress.abandoned", it, quest.title) }) { player, progress ->
+            val refusal = abandonRefusal(player.name, quest, progress.completedBy(player.id), progress.acceptedBy(player.id))
+            if (refusal == null) progress.abandon(player.id, quest.id)
+            refusal
+        }
+    }
+
+    /** Why this quest cannot be abandoned, or null if it can. */
+    internal fun abandonRefusal(
+        player: String,
+        quest: Quest,
+        completed: Set<ResourceLocation>,
+        accepted: Set<ResourceLocation>,
+    ): Component? = when {
+        quest.chapter != null -> ImmersiveQuests.message("progress.not_a_side_quest_abandon", quest.title)
+        quest.id in completed -> ImmersiveQuests.message("progress.already_completed", player, quest.title)
+        quest.id !in accepted -> ImmersiveQuests.message("progress.not_accepted_abandon", player, quest.title)
         else -> null
     }
 

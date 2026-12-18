@@ -393,6 +393,21 @@ class QuestCommandsTest {
     }
 
     @Test
+    fun `only an accepted side quest can be abandoned`() {
+        val side = quest("lost", "Lost", chapter = null)
+        fun refusal(quest: Quest, completed: Set<ResourceLocation> = emptySet(), accepted: Set<ResourceLocation> = emptySet()) =
+            QuestCommands.abandonRefusal("Red", quest, completed, accepted)?.string
+
+        assertNull(refusal(side, accepted = setOf(side.id)))
+        assertEquals("Red has not accepted \"Lost\", so it cannot be abandoned.", refusal(side))
+        assertEquals("Red has already completed \"Lost\".", refusal(side, completed = setOf(side.id)))
+        assertEquals(
+            "\"Story\" is not a side quest. Only side quests can be abandoned.",
+            refusal(quest("story", "Story", "chapter_1")),
+        )
+    }
+
+    @Test
     fun `accept only suggests side quests`() {
         val library = QuestLibrary(
             listOf(chapter("chapter_1", "First")),

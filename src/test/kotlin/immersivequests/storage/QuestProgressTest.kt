@@ -62,6 +62,23 @@ class QuestProgressTest {
     }
 
     @Test
+    fun `abandoning only clears an accepted quest of that player`() {
+        progress.accept(player, id("first"))
+        progress.accept(otherPlayer, id("first"))
+        progress.complete(player, id("done"))
+
+        assertTrue(progress.abandon(player, id("first")))
+        assertFalse(progress.abandon(player, id("first")))
+        assertFalse(progress.abandon(player, id("done")))
+
+        assertTrue(progress.acceptedBy(player).isEmpty())
+        assertEquals(setOf(id("done")), progress.completedBy(player))
+        assertEquals(setOf(id("first")), progress.acceptedBy(otherPlayer))
+        // It can be accepted again
+        assertTrue(progress.accept(player, id("first")))
+    }
+
+    @Test
     fun `reset also clears accepted quests`() {
         progress.accept(player, id("first"))
         progress.accept(player, id("second"))

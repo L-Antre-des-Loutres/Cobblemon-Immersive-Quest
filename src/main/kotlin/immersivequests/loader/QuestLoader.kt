@@ -17,6 +17,7 @@ import net.minecraft.util.GsonHelper
 
 object QuestLoader {
     private val STORY_FIELDS = listOf("chapter", "order", "when_locked")
+    private const val CAN_ABANDON = "can_abandon"
 
     fun load(
         chapterFiles: Map<ResourceLocation, String>,
@@ -58,9 +59,10 @@ object QuestLoader {
     private fun readQuest(id: ResourceLocation, json: JsonObject): Quest {
         val side = json.boolean("side_quest")
         if (side) STORY_FIELDS.find(json::has)?.let { throw InvalidFileException("not_for_side_quests", it) }
+        else if (json.has(CAN_ABANDON)) throw InvalidFileException("not_for_story_quests", CAN_ABANDON)
 
         val chapter = if (side) null else json.id("chapter")
-        return Quest(id, json.text("title"), json.text("text"), chapter, json.order(), json.whenLocked())
+        return Quest(id, json.text("title"), json.text("text"), chapter, json.order(), json.whenLocked(), canAbandon = json.boolean(CAN_ABANDON, default = true))
     }
 
     private fun parse(text: String): JsonObject = try {
@@ -82,8 +84,8 @@ object QuestLoader {
             ?: throw InvalidFileException("invalid_id", field)
     }
 
-    private fun JsonObject.boolean(field: String): Boolean {
-        val value = get(field) ?: return false
+    private fun JsonObject.boolean(field: String, default: Boolean = false): Boolean {
+        val value = get(field) ?: return default
         return (value as? JsonPrimitive)?.takeIf { it.isBoolean }?.asBoolean
             ?: throw InvalidFileException("invalid_boolean", field)
     }
