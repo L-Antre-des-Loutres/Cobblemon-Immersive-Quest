@@ -8,6 +8,7 @@ import immersivequests.screen.QuestInterfaceScreen.Companion.LEFT_LIST
 import immersivequests.screen.QuestInterfaceScreen.Companion.PADDING
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.commands.Commands
 import net.minecraft.network.chat.Component
 
 /** The settings: a list of categories for each tab, and the selected category in the panel on the right. */
@@ -19,8 +20,8 @@ class SettingsPage(private val tablet: Tablet) : TabletPage {
     private val scrolls = mutableMapOf<SettingsTab, Int>()
     private val panelScrolls = mutableMapOf<SettingsTab, Int>()
 
-    // The Server tab comes in the next step, for admins
-    private val admin get() = false
+    // Operators, like for the mod's admin commands. The server tells each player their level
+    private val admin get() = Minecraft.getInstance().player?.hasPermissions(Commands.LEVEL_GAMEMASTERS) == true
 
     private val categories get() = SettingsCategories.categories(tab)
     private val category get() = categories.getOrNull(selected[tab] ?: 0)
@@ -40,6 +41,8 @@ class SettingsPage(private val tablet: Tablet) : TabletPage {
     )
 
     override fun addWidgets() {
+        val admin = admin
+        tab = SettingsTab.kept(tab, admin)
         val tabs = SettingsTab.shown(admin)
         QuestTab.addTabs(tablet, tabs.map { it.title }, tabs.indexOf(tab)) { index -> tab = tabs[index] }
 

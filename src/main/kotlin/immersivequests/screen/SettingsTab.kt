@@ -23,7 +23,10 @@ enum class SettingsTab {
     companion object {
         internal const val FOLDER = "tablet_settings_menu"
 
-        /** The tabs a player can see, in order. */
-        fun shown(admin: Boolean) = listOf(CLIENT)
+        /** The tabs a player can see, in order. Server is for admins only. */
+        fun shown(admin: Boolean) = if (admin) listOf(CLIENT, SERVER) else listOf(CLIENT)
+
+        /** [tab] if the player can still see it, or Client, for a player who stopped being an admin. */
+        fun kept(tab: SettingsTab, admin: Boolean) = if (tab in shown(admin)) tab else CLIENT
     }
 }

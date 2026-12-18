@@ -18,6 +18,18 @@ class SettingsTabTest {
         assertEquals(listOf(SettingsTab.CLIENT), SettingsTab.shown(false))
     }
 
+    @Test
+    fun `admins get both tabs`() {
+        assertEquals(listOf(SettingsTab.CLIENT, SettingsTab.SERVER), SettingsTab.shown(true))
+    }
+
+    @Test
+    fun `a player who is no longer admin goes back to Client`() {
+        assertEquals(SettingsTab.CLIENT, SettingsTab.kept(SettingsTab.SERVER, false))
+        assertEquals(SettingsTab.SERVER, SettingsTab.kept(SettingsTab.SERVER, true))
+        assertEquals(SettingsTab.CLIENT, SettingsTab.kept(SettingsTab.CLIENT, false))
+    }
+
     companion object {
         @JvmStatic
         @BeforeAll

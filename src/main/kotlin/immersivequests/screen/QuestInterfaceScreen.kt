@@ -24,10 +24,10 @@ class QuestInterfaceScreen(
     /** The player's counts in tasks and steps, by quest then by name. */
     counts: Map<ResourceLocation, Map<String, Int>>,
     /** Asks the server, which sends the quests again once it is done. */
-    private var sideQuest = library.sideQuests.firstOrNull()
     abandon: (ResourceLocation) -> Unit,
 ) : Screen(ImmersiveQuests.message("interface.title")), Tablet {
     private val questPage = QuestPage(this, library, completed, counts, abandon)
+    private val settingsPage = SettingsPage(this)
     private var page: TabletPage = questPage
 
     // Drawn by render, so they can fade in
@@ -56,9 +56,15 @@ class QuestInterfaceScreen(
 
     // Placed where the images of the pages draw them
     private fun addMenuButtons() {
-        add(MenuButton(left + QUESTS_BUTTON_X, top + MENU_Y, MENU_WIDTH, MENU_HEIGHT, menuLabel("quests")))
+        add(MenuButton(left + QUESTS_BUTTON_X, top + MENU_Y, MENU_WIDTH, MENU_HEIGHT, menuLabel("quests")) { show(questPage) })
         add(MenuButton(left + TEAMS_BUTTON_X, top + MENU_Y, MENU_WIDTH, MENU_HEIGHT, menuLabel("teams")))
-        add(MenuButton(left + SETTINGS_X, top + MENU_Y, SETTINGS_SIZE, SETTINGS_SIZE, menuLabel("settings"), tooltip = true))
+        add(MenuButton(left + SETTINGS_X, top + MENU_Y, SETTINGS_SIZE, SETTINGS_SIZE, menuLabel("settings"), tooltip = true) { show(settingsPage) })
+    }
+
+    // Without the opening animation. Each page keeps what was selected
+    private fun show(page: TabletPage) {
+        this.page = page
+        rebuildWidgets()
     }
 
     private fun menuLabel(name: String) = ImmersiveQuests.message("interface.menu_$name")
@@ -214,6 +220,8 @@ class QuestInterfaceScreen(
         internal const val COLUMN_TOP = 37
         internal const val COLUMN_HEIGHT = 169
         internal const val PADDING = 5
+        /** How far one wheel notch scrolls a text or a panel. */
+        internal const val TEXT_STEP = 18
         /** The list on the left of every page, below the tabs. */
         internal val LEFT_LIST = Column(91, 80)
 
