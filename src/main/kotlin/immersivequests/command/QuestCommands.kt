@@ -2,6 +2,7 @@ package immersivequests.command
 
 import com.mojang.authlib.GameProfile
 import com.mojang.brigadier.CommandDispatcher
+import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.ArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
@@ -10,6 +11,7 @@ import com.mojang.brigadier.suggestion.Suggestion
 import com.mojang.brigadier.suggestion.Suggestions
 import com.mojang.brigadier.suggestion.SuggestionsBuilder
 import immersivequests.ImmersiveQuests
+import immersivequests.goal.QuestTicker
 import immersivequests.loader.QuestManager
 import immersivequests.model.Chapter
 import immersivequests.model.Quest
@@ -35,6 +37,8 @@ object QuestCommands {
     private const val SELECTOR = "selector"
     private const val QUEST = "quest"
     private const val FORCE = "force"
+    private const val NAME = "name"
+    private const val AMOUNT = "amount"
     private const val ALL = "all"
 
     // These are read as quest IDs, so that they can be suggested first and the quests in order
@@ -53,6 +57,20 @@ object QuestCommands {
                         questArgument()
                             .executes { complete(it, force = false) }
                             .then(Commands.literal(FORCE).executes { complete(it, force = true) })
+                    )
+                })
+                .then(playerCommand("tick") {
+                    then(
+                        questArgument().then(
+                            nameArgument()
+                                .executes { tick(it, amount = 1, force = false) }
+                                .then(Commands.literal(FORCE).executes { tick(it, amount = 1, force = true) })
+                                .then(
+                                    Commands.argument(AMOUNT, IntegerArgumentType.integer(1))
+                                        .executes { tick(it, IntegerArgumentType.getInteger(it, AMOUNT), force = false) }
+                                        .then(Commands.literal(FORCE).executes { tick(it, IntegerArgumentType.getInteger(it, AMOUNT), force = true) })
+                                )
+                        )
                     )
                 })
                 .then(playerCommand("progress") {
@@ -100,6 +118,14 @@ object QuestCommands {
 
     private fun sideQuestArgument() = Commands.argument(QUEST, ResourceLocationArgument.id())
         .suggests { _, builder -> CompletableFuture.completedFuture(suggestSideQuests(QuestManager.library, builder)) }
+
+    // The names of the tasks and steps of the quest typed before, in the order of the file
+    private fun nameArgument() = Commands.argument(NAME, StringArgumentType.word())
+        .suggests { context, builder ->
+            val id = runCatching { ResourceLocationArgument.getId(context, QUEST) }.getOrNull()
+            val quest = QuestManager.library.quests.find { it.id == id }
+            SharedSuggestionProvider.suggest(quest?.objectives?.map { it.id }.orEmpty(), builder)
+        }
 
     /** "all", then every datapack. */
     internal fun suggestPacks(library: QuestLibrary, builder: SuggestionsBuilder): Suggestions =
@@ -217,6 +243,28 @@ object QuestCommands {
         return quest
     }
 
+    private fun tick(context: CommandContext<CommandSourceStack>, amount: Int, force: Boolean): Int {
+        val quest = loadedQuest(context) ?: return 0
+        val name = StringArgumentType.getString(context, NAME)
+        val text = quest.objectives.find { it.id == name }?.text ?: Component.literal(name)
+        return changeProgress(context, { ImmersiveQuests.message("progress.ticked", it, text, quest.title) }) { player, progress ->
+            tickRefusal(player.name, quest, name, QuestTicker.tick(quest, name, amount, force, player.id, progress, QuestManager.library))
+        }
+    }
+
+    /** Why nothing was ticked, or null if it was. */
+    internal fun tickRefusal(player: String, quest: Quest, name: String, result: QuestTicker.Result): Component? {
+        val text = quest.objectives.find { it.id == name }?.text ?: Component.literal(name)
+        return when (result) {
+            QuestTicker.Result.TICKED -> null
+            QuestTicker.Result.UNKNOWN_NAME -> ImmersiveQuests.message("progress.unknown_name", quest.title, name)
+            QuestTicker.Result.ALREADY_COMPLETED -> ImmersiveQuests.message("progress.already_completed", player, quest.title)
+            QuestTicker.Result.NOT_WORKABLE -> ImmersiveQuests.message("progress.not_workable", player, quest.title, FORCE)
+            QuestTicker.Result.NOT_CURRENT -> ImmersiveQuests.message("progress.not_current", player, text, FORCE)
+            QuestTicker.Result.ALREADY_DONE -> ImmersiveQuests.message("progress.already_done", player, text)
+        }
+    }
+
     private fun complete(context: CommandContext<CommandSourceStack>, force: Boolean): Int {
         val id = ResourceLocationArgument.getId(context, QUEST)
         val library = QuestManager.library
@@ -227,7 +275,8 @@ object QuestCommands {
 
         val quest = loadedQuest(context) ?: return 0
         return changeProgress(context, { ImmersiveQuests.message("progress.completed", it, quest.title) }) { player, progress ->
-            val refusal = refusal(player.name, quest, progress.completedBy(player.id), progress.acceptedBy(player.id), library, force)
+            val counts = progress.countsOf(player.id, quest.id)
+            val refusal = refusal(player.name, quest, progress.completedBy(player.id), progress.acceptedBy(player.id), library, force, counts)
             if (refusal == null) progress.complete(player.id, id)
             refusal
         }
@@ -272,11 +321,13 @@ object QuestCommands {
         accepted: Set<ResourceLocation>,
         library: QuestLibrary,
         force: Boolean,
+        counts: Map<String, Int> = emptyMap(),
     ): Component? = when {
         quest.id in completed -> ImmersiveQuests.message("progress.already_completed", player, quest.title)
         force -> null
         quest.chapter == null && quest.id !in accepted -> ImmersiveQuests.message("progress.not_accepted", player, quest.title, FORCE)
         !library.isAvailable(quest.id, completed) -> ImmersiveQuests.message("progress.locked", player, quest.title, FORCE)
+        !quest.isFinished(counts) -> ImmersiveQuests.message("progress.steps_not_done", player, quest.title, FORCE)
         else -> null
     }
 

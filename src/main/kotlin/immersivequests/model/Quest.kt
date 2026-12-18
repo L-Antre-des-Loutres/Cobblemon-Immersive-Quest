@@ -22,6 +22,15 @@ data class Quest(
 ) {
     val objectives: List<Objective> get() = tasks + steps
 
+    /** [counts] are the player's counts in this quest, by name. */
+    fun isDone(objective: Objective, counts: Map<String, Int>): Boolean = (counts[objective.id] ?: 0) >= objective.count
+
+    /** The first step not done yet, the only one that can be worked on. Null once every step is done. */
+    fun currentStep(counts: Map<String, Int>): Objective? = steps.firstOrNull { !isDone(it, counts) }
+
+    /** Every task and step is done. Counts of names that are no longer in the file do not matter. */
+    fun isFinished(counts: Map<String, Int>): Boolean = objectives.all { isDone(it, counts) }
+
     /** What a player sees before unlocking it, without the story, or null if nothing. */
     fun lock(): Quest? = when (whenLocked) {
         WhenLocked.TITLE -> copy(text = Component.empty(), tasks = emptyList(), steps = emptyList(), locked = true)

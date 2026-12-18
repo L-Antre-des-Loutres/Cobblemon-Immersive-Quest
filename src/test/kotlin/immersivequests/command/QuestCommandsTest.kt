@@ -5,7 +5,9 @@ import com.mojang.brigadier.ParseResults
 import com.mojang.brigadier.suggestion.SuggestionsBuilder
 import immersivequests.ImmersiveQuests
 import immersivequests.TestMinecraft
+import immersivequests.goal.QuestTicker
 import immersivequests.model.Chapter
+import immersivequests.model.Objective
 import immersivequests.model.LoadProblem
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
@@ -363,6 +365,41 @@ class QuestCommandsTest {
         val lines = QuestCommands.describeProgress("Red", setOf(id("removed")), QuestLibrary(emptyList(), emptyList(), emptyList()))
 
         assertEquals(listOf("Progress of Red: 0/0 chapters", "- my_pack:removed (not loaded)"), lines.map { it.string })
+    }
+
+    @Test
+    fun `quest is only completed once its tasks and steps are done`() {
+        val side = quest("lost", "Lost", chapter = null).copy(steps = listOf(Objective("talk", Component.literal("Talk"))))
+        val library = QuestLibrary(emptyList(), listOf(side), emptyList())
+        fun refusal(counts: Map<String, Int>, force: Boolean = false) =
+            QuestCommands.refusal("Red", side, emptySet(), setOf(side.id), library, force, counts)?.string
+
+        assertEquals(
+            "Red has not done every task and step of \"Lost\" yet. Add \"force\" to the command to complete it anyway.",
+            refusal(emptyMap()),
+        )
+        assertNull(refusal(emptyMap(), force = true))
+        assertNull(refusal(mapOf("talk" to 1)))
+    }
+
+    @Test
+    fun `tick explains why nothing was ticked`() {
+        val step = Objective("cave", Component.literal("Explore the cave"))
+        val side = quest("lost", "Lost", chapter = null).copy(steps = listOf(step))
+        fun message(result: QuestTicker.Result) = QuestCommands.tickRefusal("Red", side, "cave", result)?.string
+
+        assertNull(message(QuestTicker.Result.TICKED))
+        assertEquals("\"Lost\" has no task or step named \"cave\".", message(QuestTicker.Result.UNKNOWN_NAME))
+        assertEquals("Red has already completed \"Lost\".", message(QuestTicker.Result.ALREADY_COMPLETED))
+        assertEquals(
+            "Red cannot work on \"Lost\" yet. Add \"force\" to the command to tick it anyway.",
+            message(QuestTicker.Result.NOT_WORKABLE),
+        )
+        assertEquals(
+            "Red has not reached step \"Explore the cave\" yet. Add \"force\" to the command to tick it anyway.",
+            message(QuestTicker.Result.NOT_CURRENT),
+        )
+        assertEquals("Red has already done \"Explore the cave\".", message(QuestTicker.Result.ALREADY_DONE))
     }
 
     @Test

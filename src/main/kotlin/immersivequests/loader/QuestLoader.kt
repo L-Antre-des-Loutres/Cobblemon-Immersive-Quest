@@ -23,6 +23,7 @@ object QuestLoader {
     private val STORY_FIELDS = listOf("chapter", "order", "when_locked")
     private const val CAN_ABANDON = "can_abandon"
     private const val COMPLETE_AT = "complete_at"
+    private val NAME = Regex("[a-z0-9_.-]+")
 
     fun load(
         chapterFiles: Map<ResourceLocation, String>,
@@ -91,7 +92,8 @@ object QuestLoader {
     private fun readObjective(json: JsonObject): Objective {
         val value = json.get("id") ?: throw InvalidFileException("missing_field", "id")
         val id = (value as? JsonPrimitive)?.takeIf { it.isString }?.asString
-        if (id == null || !ResourceLocation.isValidPath(id)) throw InvalidFileException("invalid_name", id ?: value.toString())
+        // Without "/", so commands can read it as one word
+        if (id == null || !NAME.matches(id)) throw InvalidFileException("invalid_name", id ?: value.toString())
 
         val goals = Goal.Kind.entries.filter { json.has(it.name.lowercase()) }
         if (goals.size > 1) throw InvalidFileException("several_goals", id)
