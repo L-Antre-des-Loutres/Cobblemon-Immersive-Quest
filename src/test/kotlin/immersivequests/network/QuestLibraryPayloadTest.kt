@@ -31,7 +31,7 @@ class QuestLibraryPayloadTest {
             -1,
             locked = true,
         )
-        val sideQuest = Quest(id("my_pack:side"), Component.literal("Side"), Component.literal("Text"), chapter = null, order = 0, canAbandon = false)
+        val sideQuest = Quest(id("my_pack:side"), Component.literal("Side"), Component.literal("Text"), chapter = null, order = 0, canAbandon = false, shared = true)
         val sent = QuestLibrary(listOf(chapter), listOf(quest, sideQuest), emptyList())
 
         val received = sendAndReceive(sent)

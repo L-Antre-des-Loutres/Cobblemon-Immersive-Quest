@@ -18,8 +18,18 @@ import java.util.UUID
 class Teams : SavedData() {
     private val teams = linkedMapOf<UUID, Team>()
 
-    /** Called with the players whose team or invitations changed, to tell their game about it: the members and invited players of each team involved. */
-    var onChange: (Collection<UUID>) -> Unit = {}
+    private val changeListeners = mutableListOf<(Collection<UUID>) -> Unit>()
+    private val deleteListeners = mutableListOf<(UUID) -> Unit>()
+
+    /** [listener] is called with the players whose team or invitations changed: the members and invited players of each team involved. */
+    fun onChange(listener: (Collection<UUID>) -> Unit) {
+        changeListeners += listener
+    }
+
+    /** [listener] is called with the id of each team that no longer exists, disbanded or left by its last member. */
+    fun onDelete(listener: (UUID) -> Unit) {
+        deleteListeners += listener
+    }
 
     val all: Collection<Team> get() = teams.values
 
@@ -101,13 +111,24 @@ class Teams : SavedData() {
     }
 
     /** Accepts an invitation: the player becomes the newest member and their other invitations are dropped. Returns false if they were not invited. */
-    fun join(team: UUID, player: UUID): Boolean {
-        if (teams[team]?.invited?.contains(player) != true) return false
+    fun join(team: UUID, player: UUID): Boolean = teams[team]?.invited?.contains(player) == true && add(team, player)
+
+    /** Like [join], without an invitation. Returns false if the team does not exist or the player already has a team. */
+    fun add(team: UUID, player: UUID): Boolean {
+        val joining = teams[team] ?: return false
+        if (of(player) != null) return false
         val inviting = dropInvitations(player)
         val joined = teams.getValue(team)
         teams[team] = joined.copy(members = joined.members + player)
-        changed(inviting)
+        changed(inviting + joining)
         return true
+    }
+
+    /** Deletes the team with its invitations. Returns the team as it was, or null if it does not exist. */
+    fun disband(team: UUID): Team? {
+        val disbanded = teams.remove(team) ?: return null
+        changed(listOf(disbanded))
+        return disbanded
     }
 
     /** Returns the teams that had invited the player, as they were before. */
@@ -121,7 +142,9 @@ class Teams : SavedData() {
     private fun changed(before: List<Team>) {
         setDirty()
         val after = before.mapNotNull { teams[it.id] }
-        onChange((before + after).flatMap { it.members + it.invited }.distinct())
+        val players = (before + after).flatMap { it.members + it.invited }.distinct()
+        changeListeners.forEach { it(players) }
+        before.filter { it.id !in teams }.map { it.id }.distinct().forEach { id -> deleteListeners.forEach { it(id) } }
     }
 
     override fun save(tag: CompoundTag, registries: HolderLookup.Provider): CompoundTag {

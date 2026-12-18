@@ -299,16 +299,16 @@ object TeamCommands {
         return null
     }
 
-    /** Why the player cannot give their team this name, or null if they can. Changing only the case is allowed. */
+    /** Why the player cannot give their team this name, or null if they can. */
     internal fun renameRefusal(teams: Teams, leader: UUID, name: String): Component? {
         val team = teams.of(leader) ?: return ImmersiveQuests.message("team.no_team")
-        return when {
-            team.leader != leader -> ImmersiveQuests.message("team.not_leader")
-            team.name == name -> ImmersiveQuests.message("team.same_name", name)
-            else -> Team.nameRefusal(name)
-                ?: teams.named(name)?.takeIf { it.id != team.id }?.let { ImmersiveQuests.message("team.name_taken", it.name) }
-        }
+        return if (team.leader != leader) ImmersiveQuests.message("team.not_leader") else nameChangeRefusal(teams, team, name)
     }
+
+    /** Why [team] cannot take this name, or null if it can. Changing only the case is allowed. */
+    internal fun nameChangeRefusal(teams: Teams, team: Team, name: String): Component? =
+        if (team.name == name) ImmersiveQuests.message("team.same_name", name)
+        else Team.nameRefusal(name) ?: teams.named(name)?.takeIf { it.id != team.id }?.let { ImmersiveQuests.message("team.name_taken", it.name) }
 
     /** Declines an invitation. [team] is null for one that does not exist. */
     fun decline(player: ServerPlayer, team: Team?, teamName: String): Component? =
@@ -341,7 +341,7 @@ object TeamCommands {
         )
     }
 
-    private fun tellMembers(server: MinecraftServer, team: Team, message: Component, except: UUID? = null) =
+    internal fun tellMembers(server: MinecraftServer, team: Team, message: Component, except: UUID? = null) =
         team.members.filter { it != except }.forEach { server.playerList.getPlayer(it)?.sendSystemMessage(message) }
 
     /** Also for players who are offline, as long as the server has seen them. */

@@ -55,8 +55,9 @@ data class QuestLibraryPayload(val library: QuestLibrary) : CustomPacketPayload 
             OBJECTIVE.apply(ByteBufCodecs.list()), Quest::tasks,
             OBJECTIVE.apply(ByteBufCodecs.list()), Quest::steps,
             COMPLETE_AT, Quest::completeAt,
-        ) { quest, canAbandon, tasks, steps, completeAt ->
-            quest.copy(canAbandon = canAbandon, tasks = tasks, steps = steps, completeAt = completeAt)
+            ByteBufCodecs.BOOL, Quest::shared,
+        ) { quest, canAbandon, tasks, steps, completeAt, shared ->
+            quest.copy(canAbandon = canAbandon, tasks = tasks, steps = steps, completeAt = completeAt, shared = shared)
         }
 
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, QuestLibraryPayload> = StreamCodec.composite(

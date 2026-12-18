@@ -12,6 +12,7 @@ import immersivequests.network.QuestLibraryPayload
 import immersivequests.network.QuestProgressPayload
 import immersivequests.script.QuestFunctions
 import immersivequests.storage.QuestProgress
+import immersivequests.storage.Teams
 import net.fabricmc.api.ModInitializer
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
@@ -47,7 +48,13 @@ object ImmersiveQuestsFabric : ModInitializer {
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register { server, _, _ -> server.playerList.players.forEach(::sendQuests) }
         ServerLifecycleEvents.SERVER_STARTED.register { server ->
             val progress = QuestProgress.of(server)
+            val teams = Teams.of(server)
+            progress.teamOf = teams::of
+            progress.isShared = { id -> QuestManager.library.quests.any { it.id == id && it.shared } }
             progress.onChange = { id -> server.playerList.getPlayer(id)?.let(::sendQuests) }
+            // Joining or leaving a team changes which shared side quests a player sees
+            teams.onChange { players -> players.forEach { id -> server.playerList.getPlayer(id)?.let(::sendQuests) } }
+            teams.onDelete(progress::forgetTeam)
             // Above the hotbar. When several come at once, the last one stays: the quest after its last step
             fun announce(id: UUID, quest: ResourceLocation, text: (Quest) -> Component?) {
                 val player = server.playerList.getPlayer(id) ?: return
@@ -74,9 +81,12 @@ object ImmersiveQuestsFabric : ModInitializer {
         send(player, QuestProgressPayload(completed, counts))
     }
 
-    /** Asked from the Quest Interface. Abandoning sends the player their quests again. */
+    /** Asked from the Quest Interface. Abandoning sends the player their quests again. Only the leader abandons a shared quest of their team. */
     private fun abandon(player: ServerPlayer, payload: AbandonQuestPayload) {
         val progress = QuestProgress.of(player.server)
+        val team = Teams.of(player.server).of(player.uuid)
+        val shared = QuestManager.library.quests.any { it.id == payload.quest && it.shared }
+        if (shared && team != null && team.leader != player.uuid) return
         // A modified game could ask for any quest
         if (QuestManager.library.isAbandonable(payload.quest, progress.acceptedBy(player.uuid))) progress.abandon(player.uuid, payload.quest)
     }

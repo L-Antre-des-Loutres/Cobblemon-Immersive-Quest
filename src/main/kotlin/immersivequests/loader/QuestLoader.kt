@@ -22,6 +22,7 @@ import net.minecraft.util.GsonHelper
 object QuestLoader {
     private val STORY_FIELDS = listOf("chapter", "order", "when_locked")
     private const val CAN_ABANDON = "can_abandon"
+    private const val SHARED = "shared"
     private const val COMPLETE_AT = "complete_at"
     private val NAME = Regex("[a-z0-9_.-]+")
 
@@ -65,7 +66,7 @@ object QuestLoader {
     private fun readQuest(id: ResourceLocation, json: JsonObject): Quest {
         val side = json.boolean("side_quest")
         if (side) STORY_FIELDS.find(json::has)?.let { throw InvalidFileException("not_for_side_quests", it) }
-        else if (json.has(CAN_ABANDON)) throw InvalidFileException("not_for_story_quests", CAN_ABANDON)
+        else listOf(CAN_ABANDON, SHARED).find(json::has)?.let { throw InvalidFileException("not_for_story_quests", it) }
 
         val chapter = if (side) null else json.id("chapter")
         val tasks = json.objectives("tasks")
@@ -77,6 +78,7 @@ object QuestLoader {
         return Quest(
             id, json.text("title"), json.text("text"), chapter, json.order(), json.whenLocked(),
             canAbandon = json.boolean(CAN_ABANDON, default = true),
+            shared = json.boolean(SHARED),
             tasks = tasks,
             steps = steps,
             completeAt = completeAt,

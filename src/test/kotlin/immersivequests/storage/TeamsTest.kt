@@ -80,7 +80,7 @@ class TeamsTest {
     fun `tells which players to update`() {
         val told = mutableListOf<Collection<UUID>>()
         val loaded = Teams.load(saved(team(leader = leader, members = listOf(leader, second))))
-        loaded.onChange = { told += it }
+        loaded.onChange { told += it }
 
         loaded.create("Blue Lagoon", third)
         loaded.leave(second)
@@ -143,7 +143,7 @@ class TeamsTest {
         val red = teams.create("Red Rockets", leader).id
         teams.invite(red, third)
         val told = mutableListOf<Collection<UUID>>()
-        teams.onChange = { told += it }
+        teams.onChange { told += it }
 
         assertTrue(teams.rename(red, "Blue Rockets"))
 
@@ -180,6 +180,35 @@ class TeamsTest {
         assertEquals(listOf(second, third), teams.of(third)!!.members)
         assertTrue(teams.invitationsOf(third).isEmpty())
         assertFalse(teams.join(red, third))
+    }
+
+    @Test
+    fun `operators add players without an invitation, unless they have a team`() {
+        val red = teams.create("Red Rockets", leader).id
+        val blue = teams.create("Blue Lagoon", second).id
+        teams.invite(blue, third)
+
+        assertTrue(teams.add(red, third))
+        assertFalse(teams.add(red, second))
+        assertFalse(teams.add(UUID.randomUUID(), UUID.randomUUID()))
+
+        assertEquals(listOf(leader, third), teams.byId(red)!!.members)
+        assertTrue(teams.byId(blue)!!.invited.isEmpty())
+    }
+
+    @Test
+    fun `a disbanded team takes its invitations with it`() {
+        val red = teams.create("Red Rockets", leader)
+        teams.invite(red.id, third)
+        val told = mutableListOf<Collection<UUID>>()
+        teams.onChange { told += it }
+
+        assertEquals(red.id, teams.disband(red.id)?.id)
+
+        assertNull(teams.of(leader))
+        assertTrue(teams.invitationsOf(third).isEmpty())
+        assertEquals(listOf(listOf(leader, third)), told)
+        assertNull(teams.disband(red.id))
     }
 
     @Test
@@ -224,7 +253,7 @@ class TeamsTest {
     fun `invited players are told about their invitations`() {
         val red = teams.create("Red Rockets", leader).id
         val told = mutableListOf<Collection<UUID>>()
-        teams.onChange = { told += it }
+        teams.onChange { told += it }
 
         teams.invite(red, third)
         teams.uninvite(red, third)

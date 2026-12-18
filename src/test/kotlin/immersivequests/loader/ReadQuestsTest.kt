@@ -152,6 +152,28 @@ class ReadQuestsTest {
     }
 
     @Test
+    fun `side quests are shared only when their creator says so`() {
+        val library = read(
+            "my_pack:alone" to """{"title": "Q", "text": "T", "side_quest": true}""",
+            "my_pack:together" to """{"title": "Q", "text": "T", "side_quest": true, "shared": true}""",
+        )
+
+        assertEquals(listOf(false, true), library.sideQuests.sortedBy { it.id }.map { it.shared })
+    }
+
+    @Test
+    fun `reports shared in story quests and bad shared`() {
+        assertProblem(
+            "a story quest cannot have \"shared\"",
+            """{"title": "Q", "text": "T", "chapter": "my_pack:chapter_1", "shared": true}""",
+        )
+        assertProblem(
+            "\"shared\" must be true or false",
+            """{"title": "Q", "text": "T", "side_quest": true, "shared": "yes"}""",
+        )
+    }
+
+    @Test
     fun `reports can_abandon in story quests and bad can_abandon`() {
         assertProblem(
             "a story quest cannot have \"can_abandon\"",

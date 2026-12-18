@@ -79,19 +79,22 @@ object QuestCommands {
                     then(packAndChapter(::progress))
                 })
                 .then(playerCommand("reset") { then(questArgument().executes(::reset)) })
+                .then(TeamAdminCommands.command())
         )
     }
 
+    /** A command about one or more players, followed by [rest]. */
+    internal fun playerCommand(name: String, rest: ArgumentBuilder<CommandSourceStack, *>.() -> Unit) = Commands.literal(name).thenPlayers(rest)
+
     /**
-     * A command about one or more players, followed by [rest].
+     * One or more players, also offline, followed by [rest]. Read them with [players].
      * Minecraft has no argument for both offline players and "@s", so the second one is used when the first refuses the text.
      */
-    private fun playerCommand(name: String, rest: ArgumentBuilder<CommandSourceStack, *>.() -> Unit) =
-        Commands.literal(name)
-            .then(Commands.argument(PLAYER, GameProfileArgument.gameProfile()).apply(rest))
+    internal fun <T : ArgumentBuilder<CommandSourceStack, T>> T.thenPlayers(rest: ArgumentBuilder<CommandSourceStack, *>.() -> Unit): T =
+        then(Commands.argument(PLAYER, GameProfileArgument.gameProfile()).apply(rest))
             .then(Commands.argument(SELECTOR, EntityArgument.players()).apply(rest))
 
-    private fun players(context: CommandContext<CommandSourceStack>): Collection<GameProfile> =
+    internal fun players(context: CommandContext<CommandSourceStack>): Collection<GameProfile> =
         if (context.nodes.any { it.node.name == SELECTOR }) EntityArgument.getPlayers(context, SELECTOR).map { it.gameProfile }
         else GameProfileArgument.getGameProfiles(context, PLAYER)
 

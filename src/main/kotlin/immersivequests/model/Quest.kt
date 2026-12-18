@@ -14,6 +14,8 @@ data class Quest(
     val locked: Boolean = false,
     /** Whether the player can abandon this side quest after accepting it. */
     val canAbandon: Boolean = true,
+    /** Whether a team works on this side quest together: accepted, counted and completed for every member. */
+    val shared: Boolean = false,
     /** Can be done at any point of the quest. */
     val tasks: List<Objective> = emptyList(),
     /** Each one waits for the steps before it. */

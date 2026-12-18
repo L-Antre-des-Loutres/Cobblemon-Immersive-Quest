@@ -32,7 +32,7 @@ object TeamNetworking {
         ServerPlayNetworking.registerGlobalReceiver(TeamRequestPayload.TYPE) { payload, context -> handle(context.player(), payload) }
 
         ServerLifecycleEvents.SERVER_STARTED.register { server ->
-            Teams.of(server).onChange = { players -> players.forEach { id -> server.playerList.getPlayer(id)?.let { send(it) } } }
+            Teams.of(server).onChange { players -> players.forEach { id -> server.playerList.getPlayer(id)?.let { send(it) } } }
         }
         // Their team and the teams that invited them see them come online and go offline
         ServerPlayConnectionEvents.JOIN.register { handler, _, server ->
