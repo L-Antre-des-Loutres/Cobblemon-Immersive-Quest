@@ -37,6 +37,14 @@ data class TeamRequestPayload(val action: Action, val argument: String = "") : C
         RENAME,
         /** The new colour, like `#FF8800`, or nothing to have none. */
         COLOR,
+        /** Nothing: the chunk the leader stands in. */
+        CLAIM,
+        /** One of the team's chunks, like `minecraft:overworld 3 -5`, or nothing for the chunk the leader stands in. */
+        UNCLAIM,
+        /** Nothing: the block the leader stands in becomes the team's base. */
+        SET_BASE,
+        /** Nothing. The server answers with a [DirectoryPayload]. */
+        LIST_TEAMS,
     }
 
     override fun type() = TYPE

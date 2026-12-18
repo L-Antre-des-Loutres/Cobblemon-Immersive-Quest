@@ -2,12 +2,14 @@ package immersivequests.command
 
 import com.mojang.brigadier.CommandDispatcher
 import immersivequests.TestMinecraft
+import immersivequests.model.Base
 import immersivequests.model.Team
 import immersivequests.storage.Teams
 import net.minecraft.ChatFormatting
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.TextColor
+import net.minecraft.resources.ResourceLocation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -24,7 +26,7 @@ class TeamCommandsTest {
         val dispatcher = CommandDispatcher<CommandSourceStack>()
         TeamCommands.register(dispatcher)
 
-        listOf("create Red Rockets", "leave", "leave confirm", "info", "invite Blue", "uninvite Blue", "accept Red Rockets", "decline Red Rockets", "kick Blue", "transfer Blue", "transfer Blue confirm", "rename Blue Lagoon").forEach {
+        listOf("create Red Rockets", "leave", "leave confirm", "info", "invite Blue", "uninvite Blue", "accept Red Rockets", "decline Red Rockets", "kick Blue", "transfer Blue", "transfer Blue confirm", "rename Blue Lagoon", "color #FF8800", "color reset", "claim", "unclaim", "claims", "info Red Rockets", "list", "setbase").forEach {
             val parsed = dispatcher.parse("iqteams $it", TestMinecraft.commandSource(permission = 0))
             assertTrue(!parsed.reader.canRead() && parsed.context.command != null, it)
         }
@@ -158,6 +160,24 @@ class TeamCommandsTest {
     }
 
     @Test
+    fun `the directory shows every team with its leader, members and base`() {
+        val base = Base(ResourceLocation.withDefaultNamespace("overworld"), 120, 64, -35)
+        val red = Team(UUID.randomUUID(), "Red Rockets", player, listOf(player, other), base = base)
+        val blue = Team(UUID.randomUUID(), "Blue Lagoon", other, listOf(other))
+        val names = mapOf(player to "Red", other to "Blue")
+
+        assertEquals(
+            listOf(
+                "Teams (2):",
+                "- Red Rockets (leader: Red, members: 2, base: minecraft:overworld 120, 64, -35)",
+                "- Blue Lagoon (leader: Blue, members: 1, base: none)",
+            ),
+            TeamCommands.directory(listOf(red, blue), names::getValue).map { it.string },
+        )
+        assertEquals("Base: minecraft:overworld 120, 64, -35", TeamCommands.describe(red, names::getValue) { true }[3].string)
+    }
+
+    @Test
     fun `info also shows who was invited`() {
         val invited = UUID.randomUUID()
         val names = mapOf(player to "Red", invited to "Green")
@@ -165,7 +185,7 @@ class TeamCommandsTest {
 
         val lines = TeamCommands.describe(team, names::getValue) { false }
 
-        assertEquals(listOf("Team \"Red Rockets\"", "Leader: Red", "Members (1): Red", "Invited (1): Green"), lines.map { it.string })
+        assertEquals(listOf("Team \"Red Rockets\"", "Leader: Red", "Members (1): Red", "Base: none", "Invited (1): Green"), lines.map { it.string })
     }
 
     @Test
@@ -175,7 +195,7 @@ class TeamCommandsTest {
 
         val lines = TeamCommands.describe(team, { names.getValue(it) }, { it == other })
 
-        assertEquals(listOf("Team \"Red Rockets\"", "Leader: Blue", "Members (2): Red, Blue"), lines.map { it.string })
+        assertEquals(listOf("Team \"Red Rockets\"", "Leader: Blue", "Members (2): Red, Blue", "Base: none"), lines.map { it.string })
         assertEquals(listOf("Blue" to white, "Red" to gray, "Blue" to white), colored(lines))
     }
 

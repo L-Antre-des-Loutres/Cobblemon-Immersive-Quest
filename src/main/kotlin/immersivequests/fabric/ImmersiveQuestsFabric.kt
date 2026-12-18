@@ -11,6 +11,7 @@ import immersivequests.network.AbandonQuestPayload
 import immersivequests.network.QuestLibraryPayload
 import immersivequests.network.QuestProgressPayload
 import immersivequests.script.QuestFunctions
+import immersivequests.storage.Claims
 import immersivequests.storage.QuestProgress
 import immersivequests.storage.Teams
 import net.fabricmc.api.ModInitializer
@@ -44,6 +45,7 @@ object ImmersiveQuestsFabric : ModInitializer {
         PayloadTypeRegistry.playC2S().register(AbandonQuestPayload.TYPE, AbandonQuestPayload.CODEC)
         ServerPlayNetworking.registerGlobalReceiver(AbandonQuestPayload.TYPE) { payload, context -> abandon(context.player(), payload) }
         TeamNetworking.register()
+        ClaimProtection.register()
         ServerPlayConnectionEvents.JOIN.register { handler, _, _ -> sendQuests(handler.player) }
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register { server, _, _ -> server.playerList.players.forEach(::sendQuests) }
         ServerLifecycleEvents.SERVER_STARTED.register { server ->
@@ -58,6 +60,7 @@ object ImmersiveQuestsFabric : ModInitializer {
             teams.onJoin(progress::joined)
             teams.onLeave(progress::left)
             teams.onDelete(progress::forgetTeam)
+            teams.onDelete(Claims.of(server)::forgetTeam)
             // Above the hotbar. When several come at once, the last one stays: the quest after its last step
             fun announce(id: UUID, quest: ResourceLocation, text: (Quest) -> Component?) {
                 val player = server.playerList.getPlayer(id) ?: return

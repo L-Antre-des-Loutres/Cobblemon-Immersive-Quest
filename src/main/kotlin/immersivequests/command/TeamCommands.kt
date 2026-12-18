@@ -5,6 +5,7 @@ import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.context.CommandContext
 import immersivequests.ImmersiveQuests
+import immersivequests.model.Base
 import immersivequests.model.Emblem
 import immersivequests.model.Team
 import immersivequests.storage.Teams
@@ -45,7 +46,9 @@ object TeamCommands {
                         .executes { leave(it, confirmed = false) }
                         .then(Commands.literal(CONFIRM).executes { leave(it, confirmed = true) })
                 )
-                .then(Commands.literal("info").executes(::info))
+                .then(Commands.literal("info").executes(::info).then(teamArgument().executes(::infoOf)))
+                .then(Commands.literal("list").executes(::list))
+                .then(Commands.literal("setbase").executes(::setBase))
                 // Also players who are offline, as long as Minecraft knows their name
                 .then(Commands.literal("invite").then(Commands.argument(PLAYER, GameProfileArgument.gameProfile()).executes(::invite)))
                 .then(Commands.literal("uninvite").then(Commands.argument(PLAYER, StringArgumentType.word()).suggests { context, builder ->
@@ -65,6 +68,9 @@ object TeamCommands {
                 )
                 .then(Commands.literal("rename").then(Commands.argument(NAME, StringArgumentType.greedyString()).executes(::rename)))
                 .then(Commands.literal("color").then(colorArgument().executes(::color)))
+                .then(ClaimCommands.claim())
+                .then(ClaimCommands.unclaim())
+                .then(ClaimCommands.list())
         )
     }
 
@@ -86,6 +92,11 @@ object TeamCommands {
     // Greedy, because "#" cannot be in a word
     internal fun colorArgument() = Commands.argument(COLOR, StringArgumentType.greedyString()).suggests { _, builder ->
         SharedSuggestionProvider.suggest(listOf(RESET, "#"), builder)
+    }
+
+    // Every team. Greedy, because a name can contain spaces
+    private fun teamArgument() = Commands.argument(TEAM, StringArgumentType.greedyString()).suggests { context, builder ->
+        SharedSuggestionProvider.suggest(Teams.of(context.source.server).all.map { it.name }, builder)
     }
 
     // The teams that invited the player. Greedy, because a name can contain spaces
@@ -378,8 +389,60 @@ object TeamCommands {
         return team.members.size
     }
 
+    /** Any team, like in the directory: its invitations only for its own members. */
+    private fun infoOf(context: CommandContext<CommandSourceStack>): Int {
+        val source = context.source
+        val server = source.server
+        val name = StringArgumentType.getString(context, TEAM)
+        val team = Teams.of(server).named(name)
+        if (team == null) {
+            source.sendFailure(ImmersiveQuests.message("team.unknown_team", name))
+            return 0
+        }
+        val shown = if (source.player?.uuid in team.members) team else team.copy(invited = emptyList())
+        describe(shown, { nameOf(server, it) }, { server.playerList.getPlayer(it) != null }).forEach { line -> source.sendSuccess({ line }, false) }
+        return team.members.size
+    }
+
+    /** The directory, in the chat. */
+    private fun list(context: CommandContext<CommandSourceStack>): Int {
+        val server = context.source.server
+        val teams = Teams.of(server).all
+        directory(teams) { nameOf(server, it) }.forEach { line -> context.source.sendSuccess({ line }, false) }
+        return teams.size
+    }
+
+    /** One line per team, in the order they were created, under a heading: its name in its colour, leader, member count and base. */
+    internal fun directory(teams: Collection<Team>, name: (UUID) -> String): List<Component> =
+        if (teams.isEmpty()) listOf(ImmersiveQuests.message("team.list_empty"))
+        else listOf(ImmersiveQuests.message("team.list_heading", teams.size)) + teams.map {
+            ImmersiveQuests.message("team.directory_entry", it.coloredName(), name(it.leader), it.members.size, baseOf(it))
+                .withStyle(ChatFormatting.GRAY)
+        }
+
+    private fun baseOf(team: Team): Component = team.base?.describe() ?: ImmersiveQuests.message("team.no_base")
+
+    private fun setBase(context: CommandContext<CommandSourceStack>): Int {
+        val player = context.source.playerOrException
+        return run(context, ImmersiveQuests.message("team.base_set", baseAt(player).describe())) { setBase(it) }
+    }
+
+    /** Leader only: the block they stand in becomes the team's base. Members are not told: their tablet shows it. */
+    fun setBase(leader: ServerPlayer): Component? {
+        val teams = Teams.of(leader.server)
+        val team = teams.of(leader.uuid) ?: return ImmersiveQuests.message("team.no_team")
+        return when {
+            team.leader != leader.uuid -> ImmersiveQuests.message("team.not_leader")
+            !teams.setBase(team.id, baseAt(leader)) -> ImmersiveQuests.message("team.same_base")
+            else -> null
+        }
+    }
+
+    private fun baseAt(player: ServerPlayer): Base =
+        player.blockPosition().let { Base(player.level().dimension().location(), it.x, it.y, it.z) }
+
     /**
-     * Its name in its colour, leader, members in the order they joined, and the players invited if any.
+     * Its name in its colour, leader, members in the order they joined, base, and the players invited if any.
      * Players online are white, the others gray.
      */
     internal fun describe(team: Team, name: (UUID) -> String, online: (UUID) -> Boolean): List<Component> {
@@ -389,6 +452,7 @@ object TeamCommands {
             ImmersiveQuests.message("team.info_name", team.coloredName()),
             ImmersiveQuests.message("team.info_leader", player(team.leader)),
             ImmersiveQuests.message("team.info_members", team.members.size, players(team.members)),
+            ImmersiveQuests.message("team.info_base", baseOf(team)),
             if (team.invited.isEmpty()) null else ImmersiveQuests.message("team.info_invited", team.invited.size, players(team.invited)),
         )
     }

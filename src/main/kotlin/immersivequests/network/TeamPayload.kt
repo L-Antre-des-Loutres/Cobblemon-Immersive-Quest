@@ -1,6 +1,8 @@
 package immersivequests.network
 
 import immersivequests.ImmersiveQuests
+import immersivequests.model.Base
+import immersivequests.model.Claim
 import immersivequests.model.TeamInfo
 import immersivequests.model.TeamInvitation
 import io.netty.buffer.ByteBuf
@@ -9,6 +11,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.resources.ResourceLocation
 import java.util.Optional
 
 /**
@@ -31,8 +34,24 @@ data class TeamPayload(val team: TeamInfo?, val invitations: List<TeamInvitation
         private val EMBLEM = ByteBufCodecs.optional(TeamEmblemPayload.EMBLEM)
         private val MEMBERS = MEMBER.apply(ByteBufCodecs.list())
 
+        internal val CLAIM: StreamCodec<ByteBuf, Claim> = StreamCodec.composite(
+            ResourceLocation.STREAM_CODEC, Claim::dimension,
+            ByteBufCodecs.VAR_INT, Claim::x,
+            ByteBufCodecs.VAR_INT, Claim::z,
+        ) { dimension, x, z -> Claim(dimension, x, z) }
+        private val CLAIMS = CLAIM.apply(ByteBufCodecs.list())
+
+        private val BASE: StreamCodec<ByteBuf, Optional<Base>> = ByteBufCodecs.optional(
+            StreamCodec.composite(
+                ResourceLocation.STREAM_CODEC, Base::dimension,
+                ByteBufCodecs.VAR_INT, Base::x,
+                ByteBufCodecs.VAR_INT, Base::y,
+                ByteBufCodecs.VAR_INT, Base::z,
+            ) { dimension, x, y, z -> Base(dimension, x, y, z) }
+        )
+
         // More fields than StreamCodec.composite takes
-        private val TEAM: StreamCodec<ByteBuf, TeamInfo> = StreamCodec.of(
+        internal val TEAM: StreamCodec<ByteBuf, TeamInfo> = StreamCodec.of(
             { buffer, team ->
                 UUIDUtil.STREAM_CODEC.encode(buffer, team.id)
                 ByteBufCodecs.STRING_UTF8.encode(buffer, team.name)
@@ -41,6 +60,9 @@ data class TeamPayload(val team: TeamInfo?, val invitations: List<TeamInvitation
                 MEMBERS.encode(buffer, team.invited)
                 EMBLEM.encode(buffer, Optional.ofNullable(team.emblem))
                 COLOR.encode(buffer, Optional.ofNullable(team.color))
+                CLAIMS.encode(buffer, team.claims)
+                ByteBufCodecs.VAR_INT.encode(buffer, team.claimLimit)
+                BASE.encode(buffer, Optional.ofNullable(team.base))
             },
             { buffer ->
                 TeamInfo(
@@ -51,6 +73,9 @@ data class TeamPayload(val team: TeamInfo?, val invitations: List<TeamInvitation
                     MEMBERS.decode(buffer),
                     EMBLEM.decode(buffer).orElse(null),
                     COLOR.decode(buffer).orElse(null),
+                    CLAIMS.decode(buffer),
+                    ByteBufCodecs.VAR_INT.decode(buffer),
+                    BASE.decode(buffer).orElse(null),
                 )
             },
         )

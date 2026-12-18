@@ -1,6 +1,7 @@
 package immersivequests.storage
 
 import immersivequests.ImmersiveQuests
+import immersivequests.model.Base
 import immersivequests.model.Emblem
 import immersivequests.model.Team
 import net.minecraft.core.HolderLookup
@@ -8,6 +9,7 @@ import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.StringTag
 import net.minecraft.nbt.Tag
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.world.level.saveddata.SavedData
 import java.util.UUID
@@ -117,6 +119,15 @@ class Teams : SavedData() {
         return true
     }
 
+    /** Returns false if the team does not exist or already has its base there. */
+    fun setBase(team: UUID, base: Base?): Boolean {
+        val changing = teams[team] ?: return false
+        if (changing.base == base) return false
+        teams[team] = changing.copy(base = base)
+        changed(listOf(changing))
+        return true
+    }
+
     /** [color] is RGB, or null for none. Returns false if the team does not exist or already has this colour. */
     fun setColor(team: UUID, color: Int?): Boolean {
         val changing = teams[team] ?: return false
@@ -199,6 +210,14 @@ class Teams : SavedData() {
                 put(INVITED, saveIds(team.invited))
                 team.emblem?.let { putIntArray(EMBLEM, it.pixels.toIntArray()) }
                 team.color?.let { putInt(COLOR, it) }
+                team.base?.let { base ->
+                    put(BASE, CompoundTag().apply {
+                        putString(DIMENSION, base.dimension.toString())
+                        putInt(X, base.x)
+                        putInt(Y, base.y)
+                        putInt(Z, base.z)
+                    })
+                }
             }
         })
         return tag
@@ -215,6 +234,11 @@ class Teams : SavedData() {
         private const val INVITED = "invited"
         private const val EMBLEM = "emblem"
         private const val COLOR = "color"
+        private const val BASE = "base"
+        private const val DIMENSION = "dimension"
+        private const val X = "x"
+        private const val Y = "y"
+        private const val Z = "z"
 
         // No data fixer: those only update Minecraft's own files.
         // Minecraft accepts null there, but the mark saying so is lost in the renamed game files
@@ -242,10 +266,17 @@ class Teams : SavedData() {
                 if (saved.contains(EMBLEM) && emblem == null) ImmersiveQuests.LOGGER.error(ImmersiveQuests.message("team.skipped_emblem", name).string)
                 // Missing in worlds saved before invitations
                 val color = if (saved.contains(COLOR)) saved.getInt(COLOR) and 0xFFFFFF else null
-                teams[id] = Team(id, name, leader, members, loadIds(saved, INVITED), emblem, color)
+                teams[id] = Team(id, name, leader, members, loadIds(saved, INVITED), emblem, color, loadBase(saved.getCompound(BASE)))
             }
             // Only players without a team can be invited
             teams.values.toList().forEach { team -> teams[team.id] = team.copy(invited = team.invited.filter { of(it) == null }) }
+        }
+
+        // A damaged base is dropped: the leader can place it again
+        private fun loadBase(saved: CompoundTag): Base? {
+            val dimension = ResourceLocation.tryParse(saved.getString(DIMENSION)) ?: return null
+            if (listOf(X, Y, Z).any { !saved.contains(it) }) return null
+            return Base(dimension, saved.getInt(X), saved.getInt(Y), saved.getInt(Z))
         }
 
         private fun loadIds(saved: CompoundTag, list: String) = saved.getList(list, Tag.TAG_STRING.toInt()).mapNotNull { parse(it.asString) }.distinct()

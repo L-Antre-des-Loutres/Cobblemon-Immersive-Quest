@@ -1,11 +1,13 @@
 package immersivequests.storage
 
 import immersivequests.TestMinecraft
+import immersivequests.model.Base
 import immersivequests.model.Emblem
 import net.minecraft.core.RegistryAccess
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.StringTag
+import net.minecraft.resources.ResourceLocation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -138,6 +140,19 @@ class TeamsTest {
         assertEquals(0xFF8800, loaded.byId(red.id)?.color)
         assertTrue(loaded.setColor(red.id, null))
         assertNull(loaded.byId(red.id)?.color)
+    }
+
+    @Test
+    fun `bases are the same after saving and loading`() {
+        val red = teams.create("Red Rockets", leader)
+        val base = Base(ResourceLocation.withDefaultNamespace("the_nether"), -8, 70, 12)
+
+        assertTrue(teams.setBase(red.id, base))
+        assertFalse(teams.setBase(red.id, base))
+
+        val loaded = Teams.load(teams.save(CompoundTag(), RegistryAccess.EMPTY))
+        assertEquals(base, loaded.byId(red.id)?.base)
+        assertNull(Teams.load(saved(team())).all.single().base)
     }
 
     @Test

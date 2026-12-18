@@ -2,6 +2,8 @@ package immersivequests.network
 
 import immersivequests.ImmersiveQuests
 import immersivequests.TestMinecraft
+import immersivequests.model.Claim
+import immersivequests.model.Base
 import immersivequests.model.Emblem
 import immersivequests.model.Team
 import immersivequests.model.TeamInfo
@@ -11,6 +13,7 @@ import io.netty.handler.codec.DecoderException
 import net.minecraft.core.RegistryAccess
 import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.codec.StreamCodec
+import net.minecraft.resources.ResourceLocation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeAll
@@ -50,9 +53,21 @@ class TeamPayloadsTest {
         )
 
         assertEquals(TeamPayload(team), sentThrough(TeamPayload.CODEC, TeamPayload(team)))
-        val dressed = TeamPayload(team.copy(emblem = emblem, color = 0xFF8800))
+        val claims = listOf(Claim(ResourceLocation.withDefaultNamespace("overworld"), 3, -5), Claim(ResourceLocation.withDefaultNamespace("the_nether"), -1, 0))
+        val base = Base(ResourceLocation.withDefaultNamespace("overworld"), 120, -64, -35)
+        val dressed = TeamPayload(team.copy(emblem = emblem, color = 0xFF8800, claims = claims, claimLimit = 32, base = base))
         assertEquals(dressed, sentThrough(TeamPayload.CODEC, dressed))
         assertEquals(TeamPayload(null, invitations), sentThrough(TeamPayload.CODEC, TeamPayload(null, invitations)))
+    }
+
+    @Test
+    fun `player receives the same directory, without invitations`() {
+        val invited = UUID.randomUUID()
+        val red = Team(UUID.randomUUID(), "Red Rockets", leader, listOf(leader), listOf(invited), color = 0xFF8800)
+        val teams = listOf(TeamInfo.public(red, { "Red" }) { true }, TeamInfo.public(red.copy(id = UUID.randomUUID(), name = "Blue"), { "Blue" }) { false })
+
+        assertEquals(DirectoryPayload(teams), sentThrough(DirectoryPayload.CODEC, DirectoryPayload(teams)))
+        assertEquals(emptyList<TeamInfo.Member>(), teams.first().invited)
     }
 
     @Test

@@ -10,6 +10,7 @@ import java.util.UUID
  * [members] are in the order they joined and include the [leader].
  * [invited] are the players invited by the leader who have not answered yet, in the order they were invited. None of them has a team.
  * Without an [emblem], the team shows its leader's head. [color] is RGB, like 0xFF8800, or null for none.
+ * Every player can see its [base] in the directory.
  */
 data class Team(
     val id: UUID,
@@ -19,6 +20,7 @@ data class Team(
     val invited: List<UUID> = emptyList(),
     val emblem: Emblem? = null,
     val color: Int? = null,
+    val base: Base? = null,
 ) {
     /** The name in the team's colour, if it has one. */
     fun coloredName(): MutableComponent = Component.literal(name).let { if (color == null) it else it.withColor(color) }

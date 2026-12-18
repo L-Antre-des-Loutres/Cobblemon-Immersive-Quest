@@ -527,7 +527,7 @@ class QuestCommandsTest {
 
     @Test
     fun `only operators can use it`() {
-        listOf("accept Red my_pack:lost", "accept @s my_pack:lost", "list my_pack", "list my_pack folder/chapter_1", "list all", "list all all", "list my_pack all", "complete Red my_pack:first_quest", "complete Red my_pack:first_quest force", "progress Red", "progress Red all", "progress Red my_pack", "progress Red my_pack folder/chapter_1", "reset Red all", "reset Red my_pack:first_quest", "team list", "team info Red", "team info \"Red Rockets\"", "team add Red Blue", "team add @s \"Red Rockets\"", "team remove Red", "team remove @s", "team disband Red", "team rename \"Red Rockets\" Blue Lagoon", "team transfer Red Blue", "team transfer \"Red Rockets\" @s", "team emblem reset Red", "team color Red #FF8800", "team color \"Red Rockets\" reset").forEach {
+        listOf("accept Red my_pack:lost", "accept @s my_pack:lost", "list my_pack", "list my_pack folder/chapter_1", "list all", "list all all", "list my_pack all", "complete Red my_pack:first_quest", "complete Red my_pack:first_quest force", "progress Red", "progress Red all", "progress Red my_pack", "progress Red my_pack folder/chapter_1", "reset Red all", "reset Red my_pack:first_quest", "team list", "team info Red", "team info \"Red Rockets\"", "team add Red Blue", "team add @s \"Red Rockets\"", "team remove Red", "team remove @s", "team disband Red", "team rename \"Red Rockets\" Blue Lagoon", "team transfer Red Blue", "team transfer \"Red Rockets\" @s", "team emblem reset Red", "team color Red #FF8800", "team color \"Red Rockets\" reset", "claims bypass").forEach {
             assertTrue(canRun(it, permission = 2), it)
             assertFalse(canRun(it, permission = 0), it)
         }

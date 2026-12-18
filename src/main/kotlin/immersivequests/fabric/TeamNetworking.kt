@@ -2,15 +2,19 @@ package immersivequests.fabric
 
 import com.mojang.authlib.GameProfile
 import immersivequests.ImmersiveQuests
+import immersivequests.command.ClaimCommands
 import immersivequests.command.TeamCommands
+import immersivequests.model.Claim
 import immersivequests.model.TeamInfo
 import immersivequests.model.TeamInvitation
 import immersivequests.network.InvitablePlayersPayload
+import immersivequests.network.DirectoryPayload
 import immersivequests.network.TeamEmblemPayload
 import immersivequests.network.TeamPayload
 import immersivequests.network.TeamRefusalPayload
 import immersivequests.network.TeamRequestPayload
 import immersivequests.network.TeamRequestPayload.Action
+import immersivequests.storage.Claims
 import immersivequests.storage.Teams
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
@@ -18,6 +22,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
 import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.util.StringUtil
@@ -29,6 +34,7 @@ object TeamNetworking {
         PayloadTypeRegistry.playS2C().register(TeamPayload.TYPE, TeamPayload.CODEC)
         PayloadTypeRegistry.playS2C().register(TeamRefusalPayload.TYPE, TeamRefusalPayload.CODEC)
         PayloadTypeRegistry.playS2C().register(InvitablePlayersPayload.TYPE, InvitablePlayersPayload.CODEC)
+        PayloadTypeRegistry.playS2C().register(DirectoryPayload.TYPE, DirectoryPayload.CODEC)
         PayloadTypeRegistry.playC2S().register(TeamRequestPayload.TYPE, TeamRequestPayload.CODEC)
         ServerPlayNetworking.registerGlobalReceiver(TeamRequestPayload.TYPE) { payload, context -> handle(context.player(), payload) }
         PayloadTypeRegistry.playC2S().register(TeamEmblemPayload.TYPE, TeamEmblemPayload.CODEC)
@@ -38,6 +44,9 @@ object TeamNetworking {
 
         ServerLifecycleEvents.SERVER_STARTED.register { server ->
             Teams.of(server).onChange { players -> players.forEach { id -> server.playerList.getPlayer(id)?.let { send(it) } } }
+            Claims.of(server).onChange { team ->
+                Teams.of(server).byId(team)?.members?.forEach { id -> server.playerList.getPlayer(id)?.let { send(it) } }
+            }
         }
         // Their team and the teams that invited them see them come online and go offline
         ServerPlayConnectionEvents.JOIN.register { handler, _, server ->
@@ -79,6 +88,17 @@ object TeamNetworking {
             }
             Action.RENAME -> TeamCommands.rename(player, argument)
             Action.COLOR -> TeamCommands.setColor(player, argument)
+            Action.CLAIM -> ClaimCommands.claim(player)
+            Action.SET_BASE -> TeamCommands.setBase(player)
+            Action.LIST_TEAMS -> {
+                val online = { id: UUID -> server.playerList.getPlayer(id) != null }
+                send(player, DirectoryPayload(teams.all.map { TeamInfo.public(it, { id -> TeamCommands.nameOf(server, id) }, online) }))
+                null
+            }
+            Action.UNCLAIM -> {
+                val claim = if (argument.isBlank()) Claim.at(player.level(), player.blockPosition()) else parseClaim(argument)
+                if (claim == null) ImmersiveQuests.message("team.not_claimed") else ClaimCommands.unclaim(player, claim)
+            }
         }
         refuse(player, refusal)
     }
@@ -117,7 +137,9 @@ object TeamNetworking {
         val server = player.server
         val teams = Teams.of(server)
         val team = teams.of(player.uuid)?.let { team ->
-            TeamInfo.of(team, { TeamCommands.nameOf(server, it) }, { it != offline && server.playerList.getPlayer(it) != null })
+            TeamInfo.of(team, { TeamCommands.nameOf(server, it) }, Claims.of(server).of(team.id), ClaimCommands.limit(server, team)) {
+                it != offline && server.playerList.getPlayer(it) != null
+            }
         }
         val invitations = teams.invitationsOf(player.uuid).map {
             TeamInvitation(it.id, it.name, TeamCommands.nameOf(server, it.leader), it.leader, it.emblem, it.color)
@@ -131,6 +153,14 @@ object TeamNetworking {
         (listOfNotNull(teams.of(player)) + teams.invitationsOf(player)).flatMap { it.members }.distinct()
             .filter { it != player }
             .forEach { id -> server.playerList.getPlayer(id)?.let { send(it, offline) } }
+    }
+
+    /** Like `minecraft:overworld 3 -5`. */
+    private fun parseClaim(text: String): Claim? {
+        val parts = text.trim().split(' ')
+        if (parts.size != 3) return null
+        val dimension = ResourceLocation.tryParse(parts[0]) ?: return null
+        return Claim(dimension, parts[1].toIntOrNull() ?: return null, parts[2].toIntOrNull() ?: return null)
     }
 
     private fun parse(id: String): UUID? = try {

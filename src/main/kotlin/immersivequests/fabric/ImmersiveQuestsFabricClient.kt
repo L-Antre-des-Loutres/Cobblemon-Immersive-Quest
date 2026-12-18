@@ -1,11 +1,13 @@
 package immersivequests.fabric
 
+import immersivequests.model.Claim
 import immersivequests.model.Emblem
 import immersivequests.model.QuestLibrary
 import immersivequests.model.Team
 import immersivequests.model.TeamInfo
 import immersivequests.model.TeamInvitation
 import immersivequests.network.AbandonQuestPayload
+import immersivequests.network.DirectoryPayload
 import immersivequests.network.InvitablePlayersPayload
 import immersivequests.network.QuestLibraryPayload
 import immersivequests.network.QuestProgressPayload
@@ -51,6 +53,10 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
 
     /** The answer to [requestInvitablePlayers]: players online without a team and not invited yet, by name. Empty until it comes. */
     var invitablePlayers = emptyList<TeamInfo.Member>()
+        private set
+
+    /** The answer to [requestDirectory]: every team of the server, in the order they were created. Empty until it comes. */
+    var directory = emptyList<TeamInfo>()
         private set
 
     /** Why the server refused the last team request, until the next request. For the team page, rebuilt when it comes. */
@@ -101,6 +107,18 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
     /** Leader only. [color] is RGB, like 0xFF8800, or null for none. */
     fun setTeamColor(color: Int?) = request(Action.COLOR, color?.let(Team::formatColor).orEmpty())
 
+    /** For the directory. The answer comes in [directory], and the screen is rebuilt. It is not sent again when a team changes. */
+    fun requestDirectory() = request(Action.LIST_TEAMS)
+
+    /** Leader only: the block the player stands in becomes the team's base, [TeamInfo.base]. */
+    fun setTeamBase() = request(Action.SET_BASE)
+
+    /** Leader only: claims the chunk the player stands in. The team's chunks and limit are in [TeamInfo.claims] and [TeamInfo.claimLimit]. */
+    fun claimChunk() = request(Action.CLAIM)
+
+    /** Leader only: frees one of [TeamInfo.claims], wherever it is. */
+    fun unclaimChunk(claim: Claim) = request(Action.UNCLAIM, "${claim.dimension} ${claim.x} ${claim.z}")
+
     private fun request(action: Action, argument: String = "") {
         teamRefusal = null
         ClientPlayNetworking.send(TeamRequestPayload(action, argument))
@@ -129,6 +147,10 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
             invitablePlayers = payload.players
             rebuildScreen(context.client())
         }
+        ClientPlayNetworking.registerGlobalReceiver(DirectoryPayload.TYPE) { payload, context ->
+            directory = payload.teams
+            rebuildScreen(context.client())
+        }
         ClientPlayNetworking.registerGlobalReceiver(TeamRefusalPayload.TYPE) { payload, context ->
             teamRefusal = payload.message
             rebuildScreen(context.client())
@@ -140,6 +162,7 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
             team = null
             invitations = emptyList()
             invitablePlayers = emptyList()
+            directory = emptyList()
             teamRefusal = null
         }
 
