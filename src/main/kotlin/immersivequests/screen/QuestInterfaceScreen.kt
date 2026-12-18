@@ -188,7 +188,6 @@ class QuestInterfaceScreen(
             "${ImmersiveQuests.MOD_ID}.key.category",
         )
 
-        internal val CHECKMARK = ImmersiveQuests.id("textures/gui/icon_checkmark.png")
         private val HANDLE_PART = ImmersiveQuests.id("textures/gui/tablet_pieces/tablet_border_handle_part.png")
         private val RIGHT_PART = ImmersiveQuests.id("textures/gui/tablet_pieces/tablet_border_right_part.png")
         private val EDGES = ImmersiveQuests.id("textures/gui/tablet_pieces/tablet_borders.png")

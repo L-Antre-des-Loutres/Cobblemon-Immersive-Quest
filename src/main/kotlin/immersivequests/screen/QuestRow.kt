@@ -36,7 +36,8 @@ class QuestRow(
         val font = Minecraft.getInstance().font
         val start = x + MARGIN
         val iconStart = x + width - MARGIN - QuestInterfaceScreen.ICON_WIDTH
-        val end = if (checkmark) iconStart - ICON_GAP else x + width - MARGIN
+        val icon = rowIcon(!active, checkmark)
+        val end = if (icon != null) iconStart - ICON_GAP else x + width - MARGIN
         val color = when {
             !active -> QuestInterfaceScreen.LOCKED_TEXT
             completed -> QuestInterfaceScreen.COMPLETED_TEXT
@@ -46,7 +47,7 @@ class QuestRow(
         val title = if (color == QuestInterfaceScreen.TEXT) message else message.recolored(color)
         renderScrollingString(graphics, font, title, start + font.width(title) / 2, start, y, end, y + height, color)
 
-        if (checkmark) graphics.drawIcon(QuestInterfaceScreen.CHECKMARK, iconStart, y)
+        if (icon != null) graphics.drawIcon(icon, iconStart, y)
     }
 
     private fun GuiGraphics.highlight(state: String) {
@@ -67,6 +68,13 @@ class QuestRow(
         private const val MARGIN = 5
         private const val ICON_GAP = 3
     }
+}
+
+/** The icon at the right of a row: a lock while it cannot be chosen, else a checkmark if asked. */
+internal fun rowIcon(locked: Boolean, checkmark: Boolean) = when {
+    locked -> Icons.LOCKED
+    checkmark -> Icons.CHECKMARK
+    else -> null
 }
 
 /** The same text in a single [color], keeping other styles such as bold. Also replaces colors written with the § sign. */

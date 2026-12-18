@@ -29,6 +29,21 @@ class QuestRowTest {
         assertTrue(styles(title.recolored(QuestInterfaceScreen.LOCKED_TEXT)).all { it.isBold && it.isItalic })
     }
 
+    @Test
+    fun `locked rows show a lock`() {
+        assertEquals(Icons.LOCKED, rowIcon(locked = true, checkmark = false))
+    }
+
+    @Test
+    fun `completed quests show a checkmark`() {
+        assertEquals(Icons.CHECKMARK, rowIcon(locked = false, checkmark = true))
+    }
+
+    @Test
+    fun `other rows show no icon`() {
+        assertEquals(null, rowIcon(locked = false, checkmark = false))
+    }
+
     // As Minecraft reads them when drawing the text
     private fun styles(text: Component) = buildList<Style> {
         StringDecomposer.iterateFormatted(text, Style.EMPTY) { _, style, _ -> add(style) }
