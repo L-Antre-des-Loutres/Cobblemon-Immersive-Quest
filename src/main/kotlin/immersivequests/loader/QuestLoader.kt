@@ -5,8 +5,12 @@ import com.google.gson.JsonParseException
 import com.google.gson.JsonPrimitive
 import com.mojang.serialization.JsonOps
 import immersivequests.ImmersiveQuests
+import com.google.gson.JsonArray
 import immersivequests.model.Chapter
+import immersivequests.model.CompleteAt
+import immersivequests.model.Goal
 import immersivequests.model.LoadProblem
+import immersivequests.model.Objective
 import immersivequests.model.Quest
 import immersivequests.model.QuestLibrary
 import immersivequests.model.WhenLocked
@@ -18,6 +22,7 @@ import net.minecraft.util.GsonHelper
 object QuestLoader {
     private val STORY_FIELDS = listOf("chapter", "order", "when_locked")
     private const val CAN_ABANDON = "can_abandon"
+    private const val COMPLETE_AT = "complete_at"
 
     fun load(
         chapterFiles: Map<ResourceLocation, String>,
@@ -62,7 +67,53 @@ object QuestLoader {
         else if (json.has(CAN_ABANDON)) throw InvalidFileException("not_for_story_quests", CAN_ABANDON)
 
         val chapter = if (side) null else json.id("chapter")
-        return Quest(id, json.text("title"), json.text("text"), chapter, json.order(), json.whenLocked(), canAbandon = json.boolean(CAN_ABANDON, default = true))
+        val tasks = json.objectives("tasks")
+        val steps = json.objectives("steps")
+        (tasks + steps).groupBy { it.id }.entries.find { it.value.size > 1 }?.let { throw InvalidFileException("duplicate_name", it.key) }
+        val completeAt = json.completeAt()
+        if (json.has(COMPLETE_AT) && tasks.isEmpty() && steps.isEmpty()) throw InvalidFileException("complete_at_without_steps", COMPLETE_AT)
+
+        return Quest(
+            id, json.text("title"), json.text("text"), chapter, json.order(), json.whenLocked(),
+            canAbandon = json.boolean(CAN_ABANDON, default = true),
+            tasks = tasks,
+            steps = steps,
+            completeAt = completeAt,
+        )
+    }
+
+    private fun JsonObject.objectives(field: String): List<Objective> {
+        val value = get(field) ?: return emptyList()
+        val entries = (value as? JsonArray)?.map { it as? JsonObject } ?: throw InvalidFileException("invalid_list", field)
+        return entries.map { it?.let(::readObjective) ?: throw InvalidFileException("invalid_list", field) }
+    }
+
+    private fun readObjective(json: JsonObject): Objective {
+        val value = json.get("id") ?: throw InvalidFileException("missing_field", "id")
+        val id = (value as? JsonPrimitive)?.takeIf { it.isString }?.asString
+        if (id == null || !ResourceLocation.isValidPath(id)) throw InvalidFileException("invalid_name", id ?: value.toString())
+
+        val goals = Goal.Kind.entries.filter { json.has(it.name.lowercase()) }
+        if (goals.size > 1) throw InvalidFileException("several_goals", id)
+        val goal = goals.singleOrNull()?.let { kind ->
+            val field = kind.name.lowercase()
+            val pokemon = (json.get(field) as? JsonPrimitive)?.takeIf { it.isString }?.asString?.takeIf { it.isNotBlank() }
+                ?: throw InvalidFileException("invalid_goal", field)
+            Goal(kind, pokemon)
+        }
+        return Objective(id, json.text("text"), goal, json.count())
+    }
+
+    private fun JsonObject.count(): Int {
+        val value = get("count") ?: return 1
+        return (value as? JsonPrimitive)?.takeIf { it.isNumber }?.asString?.toIntOrNull()?.takeIf { it >= 1 }
+            ?: throw InvalidFileException("invalid_count", "count")
+    }
+
+    private fun JsonObject.completeAt(): CompleteAt {
+        val value = get(COMPLETE_AT) ?: return CompleteAt.LAST_STEP
+        return CompleteAt.entries.find { value == JsonPrimitive(it.name.lowercase()) }
+            ?: throw InvalidFileException("invalid_complete_at", COMPLETE_AT)
     }
 
     private fun parse(text: String): JsonObject = try {

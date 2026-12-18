@@ -51,13 +51,14 @@ class QuestLibraryTest {
 
     @Test
     fun `locked quest can show its title but not its story`() {
-        val library = library(listOf(chapter("one")), listOf(quest("a", "one"), quest("b", "one", WhenLocked.TITLE)))
+        val library = library(listOf(chapter("one")), listOf(quest("a", "one"), quest("b", "one", WhenLocked.TITLE).copy(steps = listOf(Objective("step", Component.literal("Step"))))))
 
         val (first, locked) = library.visibleTo(emptySet()).quests
         assertFalse(first.locked)
         assertTrue(locked.locked)
         assertEquals("b", locked.title.string)
         assertEquals("", locked.text.string)
+        assertTrue(locked.objectives.isEmpty())
     }
 
     @Test

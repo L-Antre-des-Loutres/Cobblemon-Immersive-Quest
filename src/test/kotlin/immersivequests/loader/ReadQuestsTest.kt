@@ -1,10 +1,13 @@
 package immersivequests.loader
 
 import immersivequests.TestMinecraft
+import immersivequests.model.CompleteAt
+import immersivequests.model.Goal
 import immersivequests.model.QuestLibrary
 import immersivequests.model.WhenLocked
 import net.minecraft.resources.ResourceLocation
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -158,6 +161,78 @@ class ReadQuestsTest {
             "\"can_abandon\" must be true or false",
             """{"title": "Q", "text": "T", "side_quest": true, "can_abandon": "no"}""",
         )
+    }
+
+    @Test
+    fun `reads tasks and steps`() {
+        val library = read(
+            "my_pack:help_elder" to """
+                {
+                  "title": "Help the Elder",
+                  "text": "The Elder lost something in the cave...",
+                  "side_quest": true,
+                  "complete_at": "npc",
+                  "tasks": [
+                    { "id": "catch_water", "text": "Catch 2 Water-type Pokémon", "catch": "type=water", "count": 2 },
+                    { "id": "find_apricorns", "text": "Find 3 Apricorns", "count": 3 }
+                  ],
+                  "steps": [
+                    { "id": "talk", "text": "Talk to the Elder" },
+                    { "id": "cave", "text": "Explore the cave" },
+                    { "id": "return", "text": "Return to the Elder" }
+                  ]
+                }
+            """,
+        )
+
+        assertTrue(library.problems.isEmpty())
+        val quest = library.quests.single()
+        assertEquals(CompleteAt.NPC, quest.completeAt)
+        val (catchWater, apricorns) = quest.tasks
+        assertEquals("catch_water", catchWater.id)
+        assertEquals("Catch 2 Water-type Pokémon", catchWater.text.string)
+        assertEquals(Goal(Goal.Kind.CATCH, "type=water"), catchWater.goal)
+        assertEquals(2, catchWater.count)
+        assertEquals("find_apricorns", apricorns.id)
+        assertNull(apricorns.goal)
+        assertEquals(3, apricorns.count)
+        assertEquals(listOf("talk", "cave", "return"), quest.steps.map { it.id })
+        assertEquals(listOf(1, 1, 1), quest.steps.map { it.count })
+        assertEquals(quest.tasks + quest.steps, quest.objectives)
+    }
+
+    @Test
+    fun `complete_at defaults to the last step`() {
+        val library = read("my_pack:quest" to """{"title": "Q", "text": "T", "side_quest": true, "steps": [{"id": "a", "text": "A"}]}""")
+
+        assertEquals(CompleteAt.LAST_STEP, library.quests.single().completeAt)
+    }
+
+    @Test
+    fun `reports mistakes in tasks and steps`() {
+        fun sideQuest(fields: String) = """{"title": "Q", "text": "T", "side_quest": true, $fields}"""
+
+        assertProblem(
+            "task or step name \"talk\" is used twice",
+            sideQuest(""""tasks": [{"id": "talk", "text": "A"}], "steps": [{"id": "talk", "text": "B"}]"""),
+        )
+        assertProblem("\"id\" is missing", sideQuest(""""steps": [{"text": "A"}]"""))
+        assertProblem("\"text\" is missing", sideQuest(""""steps": [{"id": "a"}]"""))
+        assertProblem("\"Bad Name\" is not a valid name", sideQuest(""""steps": [{"id": "Bad Name", "text": "A"}]"""))
+        assertProblem(
+            "\"talk\" has more than one goal",
+            sideQuest(""""steps": [{"id": "talk", "text": "A", "catch": "pikachu", "evolve": "raichu"}]"""),
+        )
+        assertProblem("\"catch\" must describe a Pokémon", sideQuest(""""steps": [{"id": "a", "text": "A", "catch": ""}]"""))
+        assertProblem(
+            "\"count\" must be a whole number of at least 1",
+            sideQuest(""""steps": [{"id": "a", "text": "A", "count": 0}]"""),
+        )
+        assertProblem(
+            "\"complete_at\" must be \"last_step\" or \"npc\"",
+            sideQuest(""""complete_at": "later", "steps": [{"id": "a", "text": "A"}]"""),
+        )
+        assertProblem("\"complete_at\" needs tasks or steps", sideQuest(""""complete_at": "npc""""))
     }
 
     @Test
