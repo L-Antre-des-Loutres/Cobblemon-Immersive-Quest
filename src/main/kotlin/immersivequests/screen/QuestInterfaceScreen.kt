@@ -80,7 +80,19 @@ class QuestInterfaceScreen(
         }
         if (tab == Tab.STORY) addStoryRows() else addSideRows()
         if (canAbandon) addAbandonButton()
+        addMenuButtons()
     }
+
+    // Placed where the images of the tabs draw them
+    private fun addMenuButtons() {
+        buttons += addWidget(MenuButton(left + QUESTS_BUTTON_X, top + MENU_Y, MENU_WIDTH, MENU_HEIGHT, menuLabel("quests")))
+        buttons += addWidget(MenuButton(left + TEAMS_BUTTON_X, top + MENU_Y, MENU_WIDTH, MENU_HEIGHT, menuLabel("teams")))
+        buttons += addWidget(
+            MenuButton(left + SETTINGS_X, top + MENU_Y, SETTINGS_SIZE, SETTINGS_SIZE, menuLabel("settings"), tooltip = true),
+        )
+    }
+
+    private fun menuLabel(name: String) = ImmersiveQuests.message("interface.menu_$name")
 
     private fun addAbandonButton() {
         val button = AbandonButton(abandonRight, abandonTop, confirming) {
@@ -420,6 +432,15 @@ class QuestInterfaceScreen(
         private const val ROW_COUNT = COLUMN_HEIGHT / QuestRow.HEIGHT
         private const val LAST_ROW = (ROW_COUNT - 1) * QuestRow.HEIGHT
         private const val PADDING = 5
+
+        // The menu buttons, drawn by the images of the tabs and measured on them
+        private const val MENU_Y = 19
+        private const val MENU_WIDTH = 48
+        private const val MENU_HEIGHT = 15
+        private const val QUESTS_BUTTON_X = 349
+        private const val TEAMS_BUTTON_X = 405
+        private const val SETTINGS_X = 180
+        private const val SETTINGS_SIZE = 15
 
         private val CHAPTERS = Column(91, 80, "chapter")
         private val QUESTS = Column(175, 106, "quest")
