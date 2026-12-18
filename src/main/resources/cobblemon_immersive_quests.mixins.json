@@ -4,7 +4,8 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "ExplosionMixin",
-    "FireBlockMixin"
+    "FireBlockMixin",
+    "FlowingFluidMixin"
   ],
   "injectors": {
     "defaultRequire": 1

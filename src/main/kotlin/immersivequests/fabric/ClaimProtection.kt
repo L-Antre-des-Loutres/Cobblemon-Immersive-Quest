@@ -36,7 +36,8 @@ import java.util.UUID
 /**
  * Keeps players out of other teams' claims: they cannot break or place blocks, use blocks such as chests, doors and buttons,
  * or hit and use animals and objects such as item frames. Pokémon, Cobblemon's NPCs, monsters and players are not protected.
- * Explosions break no block and hurt no entity there, players included, and fire neither burns nor spreads: see the mixins.
+ * Explosions break no block and hurt no entity there, players included, fire neither burns nor spreads,
+ * and water and lava never flow in or out of a claimed chunk: see the mixins.
  * Players see whose land they enter above the hotbar.
  */
 object ClaimProtection {
@@ -105,6 +106,15 @@ object ClaimProtection {
     /** For the mixins: whether a team protects this block, and the entities in it, from explosions and fire. */
     @JvmStatic
     fun isClaimed(level: Level, pos: BlockPos): Boolean = ownerOf(level, pos) != null
+
+    /**
+     * For the mixins: whether water and lava can flow between these blocks. A claimed chunk keeps its liquids:
+     * nothing flows in or out of it, even to another chunk of the same team.
+     */
+    @JvmStatic
+    fun canFlow(level: Level, from: BlockPos, to: BlockPos): Boolean =
+        // Most flows stay in their chunk: no need to look up the claims
+        Claim.at(level, from) == Claim.at(level, to) || (ownerOf(level, from) == null && ownerOf(level, to) == null)
 
     /** "Red Rockets" above the hotbar when the player enters a team's land, "Wilderness" when they leave it. */
     private fun announceLand(player: ServerPlayer) {
