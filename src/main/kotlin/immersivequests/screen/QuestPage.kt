@@ -16,6 +16,7 @@ import immersivequests.screen.QuestInterfaceScreen.Companion.LEFT_LIST
 import immersivequests.screen.QuestInterfaceScreen.Companion.LOCKED_TEXT
 import immersivequests.screen.QuestInterfaceScreen.Companion.PADDING
 import immersivequests.screen.QuestInterfaceScreen.Companion.TEXT
+import immersivequests.screen.QuestInterfaceScreen.Companion.TEXT_STEP
 import immersivequests.screen.QuestInterfaceScreen.Companion.drawIcon
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -244,7 +245,6 @@ class QuestPage(
 
         private val CHAPTERS = RowColumn(LEFT_LIST.x, LEFT_LIST.width, "chapter", FOLDER)
         private val QUESTS = RowColumn(175, 106, "quest", FOLDER)
-        private const val TEXT_STEP = 18
 
         // Before each step, in place of a task's box. A sign, not a message, so it is not in the lang file
         private const val STEP_DASH = "-"

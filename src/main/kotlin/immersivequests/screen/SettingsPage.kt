@@ -14,9 +14,10 @@ import net.minecraft.network.chat.Component
 class SettingsPage(private val tablet: Tablet) : TabletPage {
     private var tab = SettingsTab.CLIENT
 
-    // The selected category and the scroll of the list, for each tab, kept when switching tabs
+    // The selected category, the scroll of the list and of the panel, for each tab, kept when switching tabs
     private val selected = mutableMapOf<SettingsTab, Int>()
     private val scrolls = mutableMapOf<SettingsTab, Int>()
+    private val panelScrolls = mutableMapOf<SettingsTab, Int>()
 
     // The Server tab comes in the next step, for admins
     private val admin get() = false
@@ -34,6 +35,7 @@ class SettingsPage(private val tablet: Tablet) : TabletPage {
         tablet.top + COLUMN_TOP + PADDING,
         PANEL.width - 2 * PADDING,
         COLUMN_HEIGHT - 2 * PADDING,
+        panelScrolls[tab] ?: 0,
         tablet,
     )
 
@@ -46,6 +48,7 @@ class SettingsPage(private val tablet: Tablet) : TabletPage {
         categories.forEachIndexed { index, entry ->
             LIST.row(tablet, index, categories.size, scroll, entry.title, entry == category, locked = false) {
                 selected[tab] = index
+                panelScrolls[tab] = 0
             }
         }
         category?.addWidgets(panel)
@@ -59,13 +62,22 @@ class SettingsPage(private val tablet: Tablet) : TabletPage {
             val font = Minecraft.getInstance().font
             graphics.drawWordWrap(font, ImmersiveQuests.message("interface.no_settings"), panel.x, panel.y, panel.width, FADED_TEXT)
         } else {
+            graphics.enableScissor(panel.x, panel.y, panel.x + panel.width, panel.y + panel.height)
             category.render(graphics, panel)
+            graphics.disableScissor()
         }
     }
 
     override fun scrolled(tabletX: Double, direction: Int): Boolean {
-        if (!LIST.contains(tabletX)) return false
-        scrolls[tab] = Rows.scrolled(scroll, direction, categories.size)
+        val category = category
+        when {
+            LIST.contains(tabletX) -> scrolls[tab] = Rows.scrolled(scroll, direction, categories.size)
+            PANEL.contains(tabletX) && category != null -> {
+                val panel = panel
+                panelScrolls[tab] = SettingsPanel.scrolled(panel.scroll, direction, category.height(panel), panel.height)
+            }
+            else -> return false
+        }
         return true
     }
 
