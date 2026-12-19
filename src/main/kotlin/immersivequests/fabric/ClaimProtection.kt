@@ -25,10 +25,12 @@ import net.minecraft.world.InteractionResult
 import net.minecraft.world.InteractionResultHolder
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.TraceableEntity
 import net.minecraft.world.entity.monster.Enemy
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.entity.projectile.Projectile
 import net.minecraft.world.item.BucketItem
+import net.minecraft.world.item.PlaceOnWaterBlockItem
 import net.minecraft.world.level.GameRules
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.BlockHitResult
@@ -39,6 +41,7 @@ import java.util.UUID
  * Keeps players out of other teams' claims: they cannot break or place blocks, use blocks such as chests, doors and buttons,
  * or hit and use animals and objects such as item frames. Pokémon, Cobblemon's NPCs, monsters and players are not protected.
  * Their arrows, tridents, snowballs and potions do not hurt those animals and objects either, nor act on the blocks they hit.
+ * Pressure plates and tripwires ignore them, and they trample no farmland or turtle eggs, even on a mount.
  * Explosions break no block and hurt no entity there, players included, fire neither burns nor spreads,
  * water and lava never flow in or out of a claimed chunk, and dispensers and pistons cannot act on another team's claim: see the mixins.
  * Players see whose land they enter above the hotbar.
@@ -64,10 +67,11 @@ object ClaimProtection {
             if (stops(player, level, hit.blockPos) || stops(player, level, hit.blockPos.relative(hit.direction))) InteractionResult.FAIL
             else InteractionResult.PASS
         }
-        // Buckets aim at blocks without going through UseBlockCallback
+        // Buckets, lily pads and frogspawn aim at blocks or water without going through UseBlockCallback
         UseItemCallback.EVENT.register { player, level, hand ->
             val stack = player.getItemInHand(hand)
-            val hit = if (stack.item is BucketItem) player.pick(player.blockInteractionRange(), 1f, true) as? BlockHitResult else null
+            val aims = stack.item is BucketItem || stack.item is PlaceOnWaterBlockItem
+            val hit = if (aims) player.pick(player.blockInteractionRange(), 1f, true) as? BlockHitResult else null
             val stopped = hit != null && hit.type == HitResult.Type.BLOCK &&
                 (stops(player, level, hit.blockPos) || stops(player, level, hit.blockPos.relative(hit.direction)))
             if (stopped) InteractionResultHolder.fail(stack) else InteractionResultHolder.pass(stack)
@@ -150,6 +154,21 @@ object ClaimProtection {
         val owner = ownerOf(level, target) ?: return true
         return owner.id == ownerOf(level, source)?.id
     }
+
+    /**
+     * For the mixins: whether a player who may not act at [pos] is behind this entity: the player, the owner of a projectile
+     * or a thrown item, or the rider of a mount or minecart. Says nothing, as plates and tripwires check it every tick.
+     */
+    @JvmStatic
+    fun isOutsider(entity: Entity, pos: BlockPos): Boolean {
+        val player = playerBehind(entity) ?: return false
+        return blockingTeam(player, entity.level(), pos) != null
+    }
+
+    private fun playerBehind(entity: Entity): ServerPlayer? =
+        entity as? ServerPlayer
+            ?: (entity as? TraceableEntity)?.owner as? ServerPlayer
+            ?: entity.passengers.firstNotNullOfOrNull { it as? ServerPlayer }
 
     /** "Red Rockets" above the hotbar when the player enters a team's land, "Wilderness" when they leave it. */
     private fun announceLand(player: ServerPlayer) {
