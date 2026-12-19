@@ -23,9 +23,11 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.InteractionResultHolder
+import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.monster.Enemy
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.entity.projectile.Projectile
 import net.minecraft.world.item.BucketItem
 import net.minecraft.world.level.GameRules
 import net.minecraft.world.level.Level
@@ -36,6 +38,7 @@ import java.util.UUID
 /**
  * Keeps players out of other teams' claims: they cannot break or place blocks, use blocks such as chests, doors and buttons,
  * or hit and use animals and objects such as item frames. Pokémon, Cobblemon's NPCs, monsters and players are not protected.
+ * Their arrows, tridents, snowballs and potions do not hurt those animals and objects either, nor act on the blocks they hit.
  * Explosions break no block and hurt no entity there, players included, fire neither burns nor spreads,
  * water and lava never flow in or out of a claimed chunk, and dispensers and pistons cannot act on another team's claim: see the mixins.
  * Players see whose land they enter above the hotbar.
@@ -76,9 +79,30 @@ object ClaimProtection {
         ServerPlayConnectionEvents.DISCONNECT.register { handler, _ -> lastSeen.remove(handler.player.uuid) }
     }
 
-    private fun entityResult(player: Player, level: Level, entity: Entity): InteractionResult {
-        val isProtected = entity !is Player && entity !is Enemy && entity !is PokemonEntity && entity !is NPCEntity
-        return if (isProtected && stops(player, level, entity.blockPosition())) InteractionResult.FAIL else InteractionResult.PASS
+    private fun entityResult(player: Player, level: Level, entity: Entity): InteractionResult =
+        if (isProtected(entity) && stops(player, level, entity.blockPosition())) InteractionResult.FAIL else InteractionResult.PASS
+
+    /** The animals and objects claims protect: not players, monsters, Pokémon or Cobblemon's NPCs. */
+    private fun isProtected(entity: Entity) = entity !is Player && entity !is Enemy && entity !is PokemonEntity && entity !is NPCEntity
+
+    /**
+     * For the mixins: whether a claim keeps this damage from the entity, because a player who may not act there caused it,
+     * with an arrow, a potion or by hand. Says so above their hotbar.
+     */
+    @JvmStatic
+    fun shields(entity: Entity, source: DamageSource): Boolean {
+        val player = source.entity as? ServerPlayer ?: return false
+        return isProtected(entity) && stops(player, entity.level(), entity.blockPosition())
+    }
+
+    /**
+     * For the mixins: whether a claim stops what this projectile does to the block at [pos], because a player who may not act
+     * there threw or shot it. Says so above their hotbar when [tell] is true.
+     */
+    @JvmStatic
+    fun stopsProjectile(projectile: Projectile, pos: BlockPos, tell: Boolean): Boolean {
+        val player = projectile.owner as? ServerPlayer ?: return false
+        return if (tell) stops(player, projectile.level(), pos) else blockingTeam(player, projectile.level(), pos) != null
     }
 
     /** Whether a claim stops this player here. Says so above their hotbar. Always false on the player's own game. */

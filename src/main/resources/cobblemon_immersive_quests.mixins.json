@@ -3,11 +3,14 @@
   "package": "immersivequests.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "ButtonBlockMixin",
     "DispenserBlockMixin",
+    "EntityMixin",
     "ExplosionMixin",
     "FireBlockMixin",
     "FlowingFluidMixin",
-    "PistonBaseBlockMixin"
+    "PistonBaseBlockMixin",
+    "ProjectileMixin"
   ],
   "injectors": {
     "defaultRequire": 1
