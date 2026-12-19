@@ -19,6 +19,7 @@ import net.fabricmc.fabric.api.gamerule.v1.GameRuleRegistry
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
 import net.minecraft.commands.Commands
 import net.minecraft.core.BlockPos
+import net.minecraft.core.SectionPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.InteractionResult
@@ -43,7 +44,8 @@ import java.util.UUID
  * Their arrows, tridents, snowballs and potions do not hurt those animals and objects either, nor act on the blocks they hit.
  * Pressure plates and tripwires ignore them, and they trample no farmland or turtle eggs, even on a mount.
  * Explosions break no block and hurt no entity there, players included, fire neither burns nor spreads,
- * water and lava never flow in or out of a claimed chunk, and dispensers and pistons cannot act on another team's claim: see the mixins.
+ * water and lava never flow in or out of a claimed chunk, nor react across its border (obsidian, concrete, sponges),
+ * and dispensers, pistons and redstone from elsewhere cannot act on another team's claim: see the mixins.
  * Players see whose land they enter above the hotbar.
  */
 object ClaimProtection {
@@ -142,7 +144,7 @@ object ClaimProtection {
     @JvmStatic
     fun canFlow(level: Level, from: BlockPos, to: BlockPos): Boolean =
         // Most flows stay in their chunk: no need to look up the claims
-        Claim.at(level, from) == Claim.at(level, to) || (ownerOf(level, from) == null && ownerOf(level, to) == null)
+        sameChunk(from, to) || (ownerOf(level, from) == null && ownerOf(level, to) == null)
 
     /**
      * For the mixins: whether a dispenser or piston at [source] can act on [target]. Another team's claim is out of reach;
@@ -150,7 +152,7 @@ object ClaimProtection {
      */
     @JvmStatic
     fun canReach(level: Level, source: BlockPos, target: BlockPos): Boolean {
-        if (Claim.at(level, source) == Claim.at(level, target)) return true
+        if (sameChunk(source, target)) return true
         val owner = ownerOf(level, target) ?: return true
         return owner.id == ownerOf(level, source)?.id
     }
@@ -164,6 +166,10 @@ object ClaimProtection {
         val player = playerBehind(entity) ?: return false
         return blockingTeam(player, entity.level(), pos) != null
     }
+
+    /** Without building claims: redstone asks this very often. */
+    private fun sameChunk(a: BlockPos, b: BlockPos) =
+        SectionPos.blockToSectionCoord(a.x) == SectionPos.blockToSectionCoord(b.x) && SectionPos.blockToSectionCoord(a.z) == SectionPos.blockToSectionCoord(b.z)
 
     private fun playerBehind(entity: Entity): ServerPlayer? =
         entity as? ServerPlayer
