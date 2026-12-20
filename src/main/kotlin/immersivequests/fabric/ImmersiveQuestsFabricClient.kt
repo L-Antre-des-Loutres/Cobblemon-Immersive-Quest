@@ -1,6 +1,7 @@
 package immersivequests.fabric
 
 import immersivequests.model.Claim
+import immersivequests.model.ClaimSetting
 import immersivequests.model.Emblem
 import immersivequests.model.QuestLibrary
 import immersivequests.model.Team
@@ -118,6 +119,9 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
 
     /** Leader only: frees one of [TeamInfo.claims], wherever it is. */
     fun unclaimChunk(claim: Claim) = request(Action.UNCLAIM, "${claim.dimension} ${claim.x} ${claim.z}")
+
+    /** Leader only: lets players outside the team do this in its claims, or no longer. The team's settings are in [TeamInfo.allowed]. */
+    fun setClaimSetting(setting: ClaimSetting, allowed: Boolean) = request(Action.CLAIM_SETTING, "${setting.key} ${if (allowed) "on" else "off"}")
 
     private fun request(action: Action, argument: String = "") {
         teamRefusal = null

@@ -2,6 +2,7 @@ package immersivequests.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import immersivequests.fabric.ClaimProtection;
+import immersivequests.model.ClaimSetting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -22,6 +23,6 @@ public abstract class TripWireBlockMixin {
         )
     )
     private List<Entity> immersivequests$ignoreOutsiders(List<Entity> entities, Level level, BlockPos pos) {
-        return entities.stream().filter(entity -> !ClaimProtection.isOutsider(entity, pos)).toList();
+        return entities.stream().filter(entity -> !ClaimProtection.isOutsider(entity, pos, ClaimSetting.CONTROLS)).toList();
     }
 }

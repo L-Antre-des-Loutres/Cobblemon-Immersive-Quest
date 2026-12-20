@@ -35,6 +35,15 @@ object TeamAdminCommands {
         .then(Commands.literal("transfer").then(teamArgument().thenPlayers { executes(::transfer) }))
         .then(Commands.literal("emblem").then(Commands.literal("reset").then(teamArgument().executes(::resetEmblem))))
         .then(Commands.literal("color").then(teamArgument().then(TeamCommands.colorArgument().executes(::color))))
+        .then(
+            Commands.literal("claimsettings").then(
+                teamArgument().executes(::claimSettings).then(
+                    ClaimCommands.settingArgument()
+                        .then(Commands.literal(ClaimCommands.ON).executes { claimSetting(it, allowed = true) })
+                        .then(Commands.literal(ClaimCommands.OFF).executes { claimSetting(it, allowed = false) })
+                )
+            )
+        )
 
     // A name with spaces must be in quotes, since other arguments can follow. The suggestions add them
     private fun teamArgument() = Commands.argument(TEAM, StringArgumentType.string()).suggests { context, builder ->
@@ -166,6 +175,28 @@ object TeamAdminCommands {
         val message = if (color == null) ImmersiveQuests.message("team.color_removed_by_operator", team.name)
             else ImmersiveQuests.message("team.color_set_by_operator", team.name, Team.colorSample(color))
         source.sendSuccess({ message }, true)
+        return 1
+    }
+
+    private fun claimSettings(context: CommandContext<CommandSourceStack>): Int {
+        val team = typedTeam(context) ?: return 0
+        ClaimCommands.describeSettings(team, ImmersiveQuests.message("team.claim_settings_of", team.name))
+            .forEach { line -> context.source.sendSuccess({ line }, false) }
+        return 1
+    }
+
+    /** Members are not told, like when their leader does it. */
+    private fun claimSetting(context: CommandContext<CommandSourceStack>, allowed: Boolean): Int {
+        val team = typedTeam(context) ?: return 0
+        val source = context.source
+        val (setting, refusal) = ClaimCommands.settingChange(team, StringArgumentType.getString(context, ClaimCommands.SETTING), allowed)
+        if (setting == null || refusal != null) {
+            source.sendFailure(refusal ?: Component.empty())
+            return 0
+        }
+        Teams.of(source.server).setAllowed(team.id, setting, allowed)
+        val key = if (allowed) "team.claim_setting_allowed_by_operator" else "team.claim_setting_forbidden_by_operator"
+        source.sendSuccess({ ImmersiveQuests.message(key, setting.displayName(), team.name) }, true)
         return 1
     }
 

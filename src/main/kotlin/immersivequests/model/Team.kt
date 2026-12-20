@@ -11,6 +11,7 @@ import java.util.UUID
  * [invited] are the players invited by the leader who have not answered yet, in the order they were invited. None of them has a team.
  * Without an [emblem], the team shows its leader's head. [color] is RGB, like 0xFF8800, or null for none.
  * Every player can see its [base] in the directory.
+ * Players outside the team can do what [allowed] says in its claims, and nothing else.
  */
 data class Team(
     val id: UUID,
@@ -21,6 +22,7 @@ data class Team(
     val emblem: Emblem? = null,
     val color: Int? = null,
     val base: Base? = null,
+    val allowed: Set<ClaimSetting> = emptySet(),
 ) {
     /** The name in the team's colour, if it has one. */
     fun coloredName(): MutableComponent = Component.literal(name).let { if (color == null) it else it.withColor(color) }

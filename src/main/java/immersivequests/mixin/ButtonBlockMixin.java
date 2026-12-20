@@ -2,6 +2,7 @@ package immersivequests.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import immersivequests.fabric.ClaimProtection;
+import immersivequests.model.ClaimSetting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.level.Level;
@@ -20,6 +21,6 @@ public abstract class ButtonBlockMixin {
         at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getEntitiesOfClass(Ljava/lang/Class;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;")
     )
     private List<? extends AbstractArrow> immersivequests$ignoreOutsiders(List<? extends AbstractArrow> arrows, BlockState state, Level level, BlockPos pos) {
-        return arrows.stream().filter(arrow -> !ClaimProtection.stopsProjectile(arrow, pos, false)).toList();
+        return arrows.stream().filter(arrow -> !ClaimProtection.stopsProjectile(arrow, pos, false, ClaimSetting.CONTROLS)).toList();
     }
 }

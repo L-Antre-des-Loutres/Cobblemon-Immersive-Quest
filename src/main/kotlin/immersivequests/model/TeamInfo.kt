@@ -7,6 +7,7 @@ import java.util.UUID
  * [members] are in the order they joined and include the [leader]. [invited] have not answered yet; only the leader can cancel them.
  * Without an [emblem], the team shows its leader's head. [color] is RGB, or null for none.
  * [claims] are the chunks it protects, in the order they were claimed; it can have [claimLimit] at most.
+ * Players outside the team can do what [allowed] says in its claims, also shown in the directory.
  * In the directory, other teams come without [invited] and [claims].
  */
 data class TeamInfo(
@@ -20,6 +21,7 @@ data class TeamInfo(
     val claims: List<Claim> = emptyList(),
     val claimLimit: Int = 0,
     val base: Base? = null,
+    val allowed: Set<ClaimSetting> = emptySet(),
 ) {
     /** [id] can also show the player's head. */
     data class Member(val id: UUID, val name: String, val online: Boolean)
@@ -37,7 +39,7 @@ data class TeamInfo(
             online: (UUID) -> Boolean,
         ): TeamInfo {
             fun members(ids: List<UUID>) = ids.map { Member(it, name(it), online(it)) }
-            return TeamInfo(team.id, team.name, team.leader, members(team.members), members(team.invited), team.emblem, team.color, claims, claimLimit, team.base)
+            return TeamInfo(team.id, team.name, team.leader, members(team.members), members(team.invited), team.emblem, team.color, claims, claimLimit, team.base, team.allowed)
         }
     }
 }

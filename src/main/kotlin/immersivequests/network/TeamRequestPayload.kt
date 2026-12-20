@@ -45,6 +45,8 @@ data class TeamRequestPayload(val action: Action, val argument: String = "") : C
         SET_BASE,
         /** Nothing. The server answers with a [DirectoryPayload]. */
         LIST_TEAMS,
+        /** A [immersivequests.model.ClaimSetting.key] and `on` or `off`, like `doors on`. */
+        CLAIM_SETTING,
     }
 
     override fun type() = TYPE

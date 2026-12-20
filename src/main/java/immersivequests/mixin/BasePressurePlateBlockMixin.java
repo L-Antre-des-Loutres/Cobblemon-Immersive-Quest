@@ -2,6 +2,7 @@ package immersivequests.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import immersivequests.fabric.ClaimProtection;
+import immersivequests.model.ClaimSetting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -24,6 +25,6 @@ public abstract class BasePressurePlateBlockMixin {
     )
     private static List<? extends Entity> immersivequests$ignoreOutsiders(List<? extends Entity> entities, Level level, AABB box, Class<?> type) {
         BlockPos plate = BlockPos.containing(box.getCenter());
-        return entities.stream().filter(entity -> !ClaimProtection.isOutsider(entity, plate)).toList();
+        return entities.stream().filter(entity -> !ClaimProtection.isOutsider(entity, plate, ClaimSetting.CONTROLS)).toList();
     }
 }

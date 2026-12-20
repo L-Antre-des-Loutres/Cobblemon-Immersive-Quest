@@ -3,6 +3,7 @@ package immersivequests.network
 import immersivequests.ImmersiveQuests
 import immersivequests.TestMinecraft
 import immersivequests.model.Claim
+import immersivequests.model.ClaimSetting
 import immersivequests.model.Base
 import immersivequests.model.Emblem
 import immersivequests.model.Team
@@ -55,7 +56,7 @@ class TeamPayloadsTest {
         assertEquals(TeamPayload(team), sentThrough(TeamPayload.CODEC, TeamPayload(team)))
         val claims = listOf(Claim(ResourceLocation.withDefaultNamespace("overworld"), 3, -5), Claim(ResourceLocation.withDefaultNamespace("the_nether"), -1, 0))
         val base = Base(ResourceLocation.withDefaultNamespace("overworld"), 120, -64, -35)
-        val dressed = TeamPayload(team.copy(emblem = emblem, color = 0xFF8800, claims = claims, claimLimit = 32, base = base))
+        val dressed = TeamPayload(team.copy(emblem = emblem, color = 0xFF8800, claims = claims, claimLimit = 32, base = base, allowed = setOf(ClaimSetting.DOORS, ClaimSetting.ANIMALS)))
         assertEquals(dressed, sentThrough(TeamPayload.CODEC, dressed))
         assertEquals(TeamPayload(null, invitations), sentThrough(TeamPayload.CODEC, TeamPayload(null, invitations)))
     }

@@ -1,19 +1,23 @@
 package immersivequests.command
 
+import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import immersivequests.ImmersiveQuests
 import immersivequests.fabric.ClaimProtection
 import immersivequests.model.Base
 import immersivequests.model.Claim
+import immersivequests.model.ClaimSetting
 import immersivequests.model.Team
 import immersivequests.storage.Claims
 import immersivequests.storage.Teams
 import net.minecraft.ChatFormatting
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
+import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.core.registries.Registries
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.MutableComponent
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
@@ -22,9 +26,71 @@ import java.util.UUID
 
 /**
  * `/iqteams claim`, `unclaim` and `claims`: the chunks a team protects. Only the leader claims and frees them, any member lists them.
+ * `/iqteams claimsettings`: what players outside the team can do there. Any member sees it, only the leader changes it.
  * The public functions are also used by the tablet. They return why nothing was done, or null.
  */
 object ClaimCommands {
+    internal const val SETTING = "setting"
+    internal const val ON = "on"
+    internal const val OFF = "off"
+
+    fun settings(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal("claimsettings")
+        .executes { context ->
+            val source = context.source
+            val team = Teams.of(source.server).of(source.playerOrException.uuid)
+            if (team == null) {
+                source.sendFailure(ImmersiveQuests.message("team.no_team"))
+                return@executes 0
+            }
+            describeSettings(team, ImmersiveQuests.message("team.claim_settings")).forEach { line -> source.sendSuccess({ line }, false) }
+            1
+        }
+        .then(
+            settingArgument()
+                .then(Commands.literal(ON).executes { changeSetting(it, allowed = true) })
+                .then(Commands.literal(OFF).executes { changeSetting(it, allowed = false) })
+        )
+
+    internal fun settingArgument() = Commands.argument(SETTING, StringArgumentType.word()).suggests { _, builder ->
+        SharedSuggestionProvider.suggest(ClaimSetting.entries.map { it.key }, builder)
+    }
+
+    /** [header], then each setting and whether players outside [team] are allowed it. */
+    internal fun describeSettings(team: Team, header: Component): List<Component> =
+        listOf(header) + ClaimSetting.entries.map { ImmersiveQuests.message("team.claim_setting_line", it.displayName(), state(it in team.allowed)) }
+
+    private fun state(allowed: Boolean): MutableComponent =
+        if (allowed) ImmersiveQuests.message("team.claim_setting_on").withStyle(ChatFormatting.GREEN)
+        else ImmersiveQuests.message("team.claim_setting_off").withStyle(ChatFormatting.RED)
+
+    private fun changeSetting(context: CommandContext<CommandSourceStack>, allowed: Boolean): Int {
+        val key = StringArgumentType.getString(context, SETTING)
+        val success = ClaimSetting.of(key)?.let { ImmersiveQuests.message(if (allowed) "team.claim_setting_allowed" else "team.claim_setting_forbidden", it.displayName()) }
+            ?: Component.empty()
+        return run(context, success) { setSetting(it, key, allowed) }
+    }
+
+    /**
+     * Leader only: lets players outside the team do this in its claims, or no longer. [key] is a [ClaimSetting.key].
+     * Members are not told: their tablet shows it.
+     */
+    fun setSetting(leader: ServerPlayer, key: String, allowed: Boolean): Component? {
+        val teams = Teams.of(leader.server)
+        val team = teams.of(leader.uuid) ?: return ImmersiveQuests.message("team.no_team")
+        if (team.leader != leader.uuid) return ImmersiveQuests.message("team.not_leader")
+        val (setting, refusal) = settingChange(team, key, allowed)
+        if (setting != null && refusal == null) teams.setAllowed(team.id, setting, allowed)
+        return refusal
+    }
+
+    /** The setting named [key], or null if there is none; and why [team] cannot turn it [allowed], or null if it can. */
+    internal fun settingChange(team: Team, key: String, allowed: Boolean): Pair<ClaimSetting?, Component?> {
+        val setting = ClaimSetting.of(key)
+            ?: return null to ImmersiveQuests.message("team.unknown_claim_setting", key, ClaimSetting.entries.joinToString { it.key })
+        val refusal = if ((setting in team.allowed) == allowed) ImmersiveQuests.message("team.claim_setting_unchanged", setting.displayName(), state(allowed)) else null
+        return setting to refusal
+    }
+
     fun claim(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal("claim").executes { context ->
         val player = context.source.playerOrException
         val claim = Claim.at(player.level(), player.blockPosition())

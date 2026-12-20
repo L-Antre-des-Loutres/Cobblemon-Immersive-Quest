@@ -3,6 +3,7 @@ package immersivequests.network
 import immersivequests.ImmersiveQuests
 import immersivequests.model.Base
 import immersivequests.model.Claim
+import immersivequests.model.ClaimSetting
 import immersivequests.model.TeamInfo
 import immersivequests.model.TeamInvitation
 import io.netty.buffer.ByteBuf
@@ -50,6 +51,10 @@ data class TeamPayload(val team: TeamInfo?, val invitations: List<TeamInvitation
             ) { dimension, x, y, z -> Base(dimension, x, y, z) }
         )
 
+        // By name: a setting unknown to the other side is dropped
+        private val ALLOWED: StreamCodec<ByteBuf, Set<ClaimSetting>> = ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list())
+            .map({ keys -> keys.mapNotNull(ClaimSetting::of).toSet() }, { settings -> settings.map { it.key } })
+
         // More fields than StreamCodec.composite takes
         internal val TEAM: StreamCodec<ByteBuf, TeamInfo> = StreamCodec.of(
             { buffer, team ->
@@ -63,6 +68,7 @@ data class TeamPayload(val team: TeamInfo?, val invitations: List<TeamInvitation
                 CLAIMS.encode(buffer, team.claims)
                 ByteBufCodecs.VAR_INT.encode(buffer, team.claimLimit)
                 BASE.encode(buffer, Optional.ofNullable(team.base))
+                ALLOWED.encode(buffer, team.allowed)
             },
             { buffer ->
                 TeamInfo(
@@ -76,6 +82,7 @@ data class TeamPayload(val team: TeamInfo?, val invitations: List<TeamInvitation
                     CLAIMS.decode(buffer),
                     ByteBufCodecs.VAR_INT.decode(buffer),
                     BASE.decode(buffer).orElse(null),
+                    ALLOWED.decode(buffer),
                 )
             },
         )

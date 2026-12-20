@@ -3,6 +3,7 @@ package immersivequests.command
 import immersivequests.TestMinecraft
 import immersivequests.model.Base
 import immersivequests.model.Claim
+import immersivequests.model.ClaimSetting
 import immersivequests.storage.Claims
 import immersivequests.storage.Teams
 import net.minecraft.resources.ResourceLocation
@@ -35,6 +36,31 @@ class ClaimCommandsTest {
         assertEquals("Only the leader of the team can do that.", claimRefusal(member, next))
         assertEquals("You are not in a team.", claimRefusal(stranger, next))
         assertEquals("Your team cannot claim more than 1 chunks: the limit grows with its 2 members.", claimRefusal(leader, next, limit = 1))
+    }
+
+    @Test
+    fun `claim settings change only when they are known and different`() {
+        val red = teams.create("Red Rockets", leader)
+
+        assertEquals(ClaimSetting.DOORS to null, ClaimCommands.settingChange(red, "doors", true))
+        val unknown = ClaimCommands.settingChange(red, "flying", true)
+        assertNull(unknown.first)
+        assertEquals("Unknown setting \"flying\". The settings are: doors, controls, containers, workstations, cobblemon, animals.", unknown.second?.string)
+        assertEquals("Doors, trapdoors and fence gates: already forbidden.", ClaimCommands.settingChange(red, "doors", false).second?.string)
+        val open = red.copy(allowed = setOf(ClaimSetting.DOORS))
+        assertEquals("Doors, trapdoors and fence gates: already allowed.", ClaimCommands.settingChange(open, "doors", true).second?.string)
+        assertNull(ClaimCommands.settingChange(open, "doors", false).second)
+    }
+
+    @Test
+    fun `each claim setting is listed with its state`() {
+        val red = teams.create("Red Rockets", leader).copy(allowed = setOf(ClaimSetting.CONTAINERS))
+        val lines = ClaimCommands.describeSettings(red, net.minecraft.network.chat.Component.literal("Settings")).map { it.string }
+
+        assertEquals("Settings", lines.first())
+        assertEquals(ClaimSetting.entries.size + 1, lines.size)
+        assertEquals("- Chests and other containers: allowed", lines[3])
+        assertEquals("- Hitting and using animals: forbidden", lines.last())
     }
 
     @Test

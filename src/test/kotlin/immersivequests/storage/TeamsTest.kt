@@ -2,6 +2,7 @@ package immersivequests.storage
 
 import immersivequests.TestMinecraft
 import immersivequests.model.Base
+import immersivequests.model.ClaimSetting
 import immersivequests.model.Emblem
 import net.minecraft.core.RegistryAccess
 import net.minecraft.nbt.CompoundTag
@@ -153,6 +154,24 @@ class TeamsTest {
         val loaded = Teams.load(teams.save(CompoundTag(), RegistryAccess.EMPTY))
         assertEquals(base, loaded.byId(red.id)?.base)
         assertNull(Teams.load(saved(team())).all.single().base)
+    }
+
+    @Test
+    fun `claim settings are the same after saving and loading`() {
+        val red = teams.create("Red Rockets", leader)
+
+        assertEquals(emptySet<ClaimSetting>(), red.allowed)
+        assertTrue(teams.setAllowed(red.id, ClaimSetting.DOORS, true))
+        assertTrue(teams.setAllowed(red.id, ClaimSetting.ANIMALS, true))
+        assertFalse(teams.setAllowed(red.id, ClaimSetting.DOORS, true))
+        assertTrue(teams.setAllowed(red.id, ClaimSetting.ANIMALS, false))
+        assertFalse(teams.setAllowed(red.id, ClaimSetting.CONTAINERS, false))
+
+        val saved = teams.save(CompoundTag(), RegistryAccess.EMPTY)
+        assertEquals(setOf(ClaimSetting.DOORS), Teams.load(saved).byId(red.id)?.allowed)
+        // A setting of a newer version of the mod
+        saved.getList("teams", 10).getCompound(0).getList("allowed", 8).add(StringTag.valueOf("flying"))
+        assertEquals(setOf(ClaimSetting.DOORS), Teams.load(saved).byId(red.id)?.allowed)
     }
 
     @Test

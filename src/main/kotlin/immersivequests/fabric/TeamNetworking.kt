@@ -5,6 +5,7 @@ import immersivequests.ImmersiveQuests
 import immersivequests.command.ClaimCommands
 import immersivequests.command.TeamCommands
 import immersivequests.model.Claim
+import immersivequests.model.ClaimSetting
 import immersivequests.model.TeamInfo
 import immersivequests.model.TeamInvitation
 import immersivequests.network.InvitablePlayersPayload
@@ -98,6 +99,14 @@ object TeamNetworking {
             Action.UNCLAIM -> {
                 val claim = if (argument.isBlank()) Claim.at(player.level(), player.blockPosition()) else parseClaim(argument)
                 if (claim == null) ImmersiveQuests.message("team.not_claimed") else ClaimCommands.unclaim(player, claim)
+            }
+            Action.CLAIM_SETTING -> {
+                val (key, state) = argument.split(' ').let { it.first() to it.getOrNull(1) }
+                when (state) {
+                    ClaimCommands.ON -> ClaimCommands.setSetting(player, key, allowed = true)
+                    ClaimCommands.OFF -> ClaimCommands.setSetting(player, key, allowed = false)
+                    else -> ImmersiveQuests.message("team.unknown_claim_setting", argument, ClaimSetting.entries.joinToString { it.key })
+                }
             }
         }
         refuse(player, refusal)

@@ -2,6 +2,7 @@ package immersivequests.storage
 
 import immersivequests.ImmersiveQuests
 import immersivequests.model.Base
+import immersivequests.model.ClaimSetting
 import immersivequests.model.Emblem
 import immersivequests.model.Team
 import net.minecraft.core.HolderLookup
@@ -128,6 +129,15 @@ class Teams : SavedData() {
         return true
     }
 
+    /** Lets players outside the team do this in its claims, or no longer. Returns false if the team does not exist or nothing changes. */
+    fun setAllowed(team: UUID, setting: ClaimSetting, allowed: Boolean): Boolean {
+        val changing = teams[team] ?: return false
+        if ((setting in changing.allowed) == allowed) return false
+        teams[team] = changing.copy(allowed = if (allowed) changing.allowed + setting else changing.allowed - setting)
+        changed(listOf(changing))
+        return true
+    }
+
     /** [color] is RGB, or null for none. Returns false if the team does not exist or already has this colour. */
     fun setColor(team: UUID, color: Int?): Boolean {
         val changing = teams[team] ?: return false
@@ -210,6 +220,7 @@ class Teams : SavedData() {
                 put(INVITED, saveIds(team.invited))
                 team.emblem?.let { putIntArray(EMBLEM, it.pixels.toIntArray()) }
                 team.color?.let { putInt(COLOR, it) }
+                if (team.allowed.isNotEmpty()) put(ALLOWED, team.allowed.mapTo(ListTag()) { StringTag.valueOf(it.key) })
                 team.base?.let { base ->
                     put(BASE, CompoundTag().apply {
                         putString(DIMENSION, base.dimension.toString())
@@ -235,6 +246,7 @@ class Teams : SavedData() {
         private const val EMBLEM = "emblem"
         private const val COLOR = "color"
         private const val BASE = "base"
+        private const val ALLOWED = "allowed"
         private const val DIMENSION = "dimension"
         private const val X = "x"
         private const val Y = "y"
@@ -266,7 +278,9 @@ class Teams : SavedData() {
                 if (saved.contains(EMBLEM) && emblem == null) ImmersiveQuests.LOGGER.error(ImmersiveQuests.message("team.skipped_emblem", name).string)
                 // Missing in worlds saved before invitations
                 val color = if (saved.contains(COLOR)) saved.getInt(COLOR) and 0xFFFFFF else null
-                teams[id] = Team(id, name, leader, members, loadIds(saved, INVITED), emblem, color, loadBase(saved.getCompound(BASE)))
+                teams[id] = Team(id, name, leader, members, loadIds(saved, INVITED), emblem, color, loadBase(saved.getCompound(BASE)),
+                    // An unknown setting, from a newer version of the mod, is dropped
+                    saved.getList(ALLOWED, Tag.TAG_STRING.toInt()).mapNotNull { ClaimSetting.of(it.asString) }.toSet())
             }
             // Only players without a team can be invited
             teams.values.toList().forEach { team -> teams[team.id] = team.copy(invited = team.invited.filter { of(it) == null }) }

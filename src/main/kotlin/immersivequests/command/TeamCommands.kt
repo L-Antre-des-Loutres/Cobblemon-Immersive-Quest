@@ -71,6 +71,7 @@ object TeamCommands {
                 .then(ClaimCommands.claim())
                 .then(ClaimCommands.unclaim())
                 .then(ClaimCommands.list())
+                .then(ClaimCommands.settings())
         )
     }
 
