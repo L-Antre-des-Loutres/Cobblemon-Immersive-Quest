@@ -1,6 +1,7 @@
 package immersivequests.screen
 
 import immersivequests.ImmersiveQuests
+import immersivequests.fabric.ImmersiveQuestsFabricClient
 import immersivequests.screen.QuestInterfaceScreen.Companion.LEFT_LIST
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
@@ -16,9 +17,15 @@ class TeamPage(private val tablet: Tablet) : TabletPage {
     override val background = BACKGROUND
     override val image = IMAGE
 
+    override fun opened() {
+        // It was about something the player did in another section
+        ImmersiveQuestsFabricClient.forgetRefusal()
+        section?.opened()
+    }
+
     override fun addWidgets() {
         QuestTab.addTabs(tablet, listOf(ImmersiveQuests.message("interface.tab_team")), 0) {}
-        frame.addRows(tablet, sections.map { it.title })
+        frame.addRows(tablet, sections.map { it.title }, ::opened)
         section?.addWidgets(frame.panel(tablet))
     }
 

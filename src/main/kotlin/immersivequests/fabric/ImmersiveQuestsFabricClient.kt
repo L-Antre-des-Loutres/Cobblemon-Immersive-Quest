@@ -48,6 +48,9 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
     var team: TeamInfo? = null
         private set
 
+    /** Whether the player leads their team. The server checks it again. */
+    val isLeader get() = team?.let { it.leader == Minecraft.getInstance().player?.uuid } == true
+
     /** The invitations the player received and has not answered, oldest team first. For the team page, rebuilt each time they change. */
     var invitations = emptyList<TeamInvitation>()
         private set
@@ -63,6 +66,10 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
     /** Why the server refused the last team request, until the next request. For the team page, rebuilt when it comes. */
     var teamRefusal: Component? = null
         private set
+
+    fun forgetRefusal() {
+        teamRefusal = null
+    }
 
     // Every request below is checked again by the server, which answers with the new team and invitations, or a teamRefusal
 
@@ -107,6 +114,9 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
 
     /** Leader only. [color] is RGB, like 0xFF8800, or null for none. */
     fun setTeamColor(color: Int?) = request(Action.COLOR, color?.let(Team::formatColor).orEmpty())
+
+    /** Leader only, for a colour typed like `#FF8800`: the server refuses what is not a colour. */
+    fun setTeamColor(code: String) = request(Action.COLOR, code)
 
     /** For the directory. The answer comes in [directory], and the screen is rebuilt. It is not sent again when a team changes. */
     fun requestDirectory() = request(Action.LIST_TEAMS)
@@ -173,8 +183,6 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register { client ->
             while (QuestInterfaceScreen.OPEN_KEY.consumeClick()) {
                 if (client.screen == null) {
-                    // Not the one from the last time the tablet was open
-                    teamRefusal = null
                     client.setScreen(QuestInterfaceScreen(library, completed, counts, ::abandon))
                 }
             }

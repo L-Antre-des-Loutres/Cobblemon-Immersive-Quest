@@ -13,6 +13,9 @@ interface TabletPage {
     /** The image of the page with its current tab, 544x224 like the tablet. */
     val image: ResourceLocation
 
+    /** The player comes to this page with a menu button. */
+    fun opened() {}
+
     /** Adds the page's widgets through the tablet. Called again each time the tablet is rebuilt. */
     fun addWidgets()
 

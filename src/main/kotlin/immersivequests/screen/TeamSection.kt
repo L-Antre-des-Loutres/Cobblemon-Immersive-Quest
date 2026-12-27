@@ -12,6 +12,9 @@ interface TeamSection {
     /** Its row in the list. */
     val title: Component
 
+    /** The player opens it, from the list or by coming back to the page: the moment to ask the server for something. */
+    fun opened() {}
+
     /** How tall its content is, so the panel can scroll when it is taller than [CategoryPanel.height]. */
     fun height(panel: CategoryPanel): Int = 0
 

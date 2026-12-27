@@ -32,12 +32,13 @@ class CategoryFrame(private val list: RowColumn, private val area: Column) {
         tablet,
     )
 
-    /** Adds one row per title. Choosing one starts its panel at the top. */
-    fun addRows(tablet: Tablet, titles: List<Component>) {
+    /** Adds one row per title. Choosing one starts its panel at the top, then calls [chosen]. */
+    fun addRows(tablet: Tablet, titles: List<Component>, chosen: () -> Unit = {}) {
         titles.forEachIndexed { index, title ->
             list.row(tablet, index, titles.size, listScroll, title, index == selected, locked = false) {
                 selected = index
                 panelScroll = 0
+                chosen()
             }
         }
     }

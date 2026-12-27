@@ -73,6 +73,7 @@ class QuestInterfaceScreen(
     // Without the opening animation. Each page keeps what was selected
     private fun show(page: TabletPage) {
         this.page = page
+        page.opened()
         rebuildWidgets()
     }
 
