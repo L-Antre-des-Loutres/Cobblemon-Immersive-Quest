@@ -99,8 +99,6 @@ object MyTeamSection : TeamLinesSection() {
 
     /** The name, why the last request was refused, the leader, the base, and the members, the oldest first. Only the [leader] manages them. */
     internal fun lines(team: TeamInfo, refusal: Component?, leader: Boolean): List<TeamText> {
-        val leaderName = team.members.find { it.id == team.leader }?.name.orEmpty()
-        val base = team.base?.describe() ?: ImmersiveQuests.message("interface.team_no_base")
         // The last member is told that the team is deleted
         val confirm = ImmersiveQuests.message(if (team.members.size == 1) "interface.team_leave_delete" else "interface.team_confirm")
         val leave = TeamAction(ImmersiveQuests.message("interface.team_leave"), confirm) { ImmersiveQuestsFabricClient.leaveTeam() }
@@ -111,14 +109,10 @@ object MyTeamSection : TeamLinesSection() {
         return listOfNotNull(
             TeamText(teamName(team.name, team.color), buttons = listOf(leave)),
             refusal?.let(::TeamText),
-            TeamText(ImmersiveQuests.message("interface.team_leader", leaderName)),
-            TeamText(ImmersiveQuests.message("interface.team_base", base), buttons = if (leader) listOf(setBase) else emptyList()),
-            TeamText(ImmersiveQuests.message("interface.team_members", team.members.size)),
-        ) + team.members.map {
-            val buttons = if (leader && it.id != team.leader) manage(it) else emptyList()
-            if (it.online) TeamText(ImmersiveQuests.message("interface.team_member", it.name), buttons = buttons)
-            else TeamText(ImmersiveQuests.message("interface.team_member_offline", it.name), QuestInterfaceScreen.LOCKED_TEXT, buttons)
-        }
+            leaderText(team),
+            baseText(team, if (leader) listOf(setBase) else emptyList()),
+            membersText(team),
+        ) + team.members.map { memberText(it, if (leader && it.id != team.leader) manage(it) else emptyList()) }
     }
 
     private fun manage(member: TeamInfo.Member): List<TeamAction> {
@@ -141,6 +135,19 @@ object MyTeamSection : TeamLinesSection() {
     /** The game's 16 chat colours. */
     private val COLORS = ChatFormatting.entries.mapNotNull { it.color }
 }
+
+internal fun leaderText(team: TeamInfo) =
+    TeamText(ImmersiveQuests.message("interface.team_leader", team.members.find { it.id == team.leader }?.name.orEmpty()))
+
+internal fun baseText(team: TeamInfo, buttons: List<TeamAction> = emptyList()) =
+    TeamText(ImmersiveQuests.message("interface.team_base", team.base?.describe() ?: ImmersiveQuests.message("interface.team_no_base")), buttons = buttons)
+
+internal fun membersText(team: TeamInfo) = TeamText(ImmersiveQuests.message("interface.team_members", team.members.size))
+
+/** Gray when they are offline. */
+internal fun memberText(member: TeamInfo.Member, buttons: List<TeamAction> = emptyList()) =
+    if (member.online) TeamText(ImmersiveQuests.message("interface.team_member", member.name), buttons = buttons)
+    else TeamText(ImmersiveQuests.message("interface.team_member_offline", member.name), QuestInterfaceScreen.LOCKED_TEXT, buttons)
 
 /** In the team's colour, if it has one. */
 internal fun teamName(name: String, color: Int?): Component = Component.literal(name).let { if (color == null) it else it.withColor(color) }

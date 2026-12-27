@@ -10,8 +10,16 @@ import net.minecraft.network.chat.Component
 /** What a section of the team page shows, from top to bottom. */
 sealed interface TeamLine
 
-/** A text in one colour, wrapped, with [buttons] at the right of it. */
-data class TeamText(val text: Component, val color: Int = QuestInterfaceScreen.TEXT, val buttons: List<TeamAction> = emptyList()) : TeamLine
+/** A text in one colour, wrapped, with an [icon] at the left of it and [buttons] at the right. */
+data class TeamText(
+    val text: Component,
+    val color: Int = QuestInterfaceScreen.TEXT,
+    val buttons: List<TeamAction> = emptyList(),
+    val icon: TeamLineIcon? = null,
+) : TeamLine
+
+/** The emblem of a [team], or its leader's head: see [TeamIcon]. */
+data class TeamLineIcon(val team: TeamInfo, val size: Int)
 
 /** A box to type in, with its button just after it. */
 data class TeamInput(val box: TeamTextBox, val button: TeamAction) : TeamLine
@@ -62,9 +70,11 @@ abstract class TeamLinesSection : TeamSection {
 
     override fun render(graphics: GuiGraphics, panel: CategoryPanel) = eachLine(panel) { line, y ->
         if (line is TeamText) {
+            line.icon?.let { TeamIcon.draw(graphics, it.team, panel.x, y, it.size) }
             // Centred on the buttons
             val top = if (line.buttons.isEmpty()) y else y + BUTTON_TEXT_Y
-            wrapped(line, panel).forEachIndexed { index, text -> graphics.drawString(font, text, panel.x, top + index * LINE, line.color) }
+            val x = panel.x + width(line.icon)
+            wrapped(line, panel).forEachIndexed { index, text -> graphics.drawString(font, text, x, top + index * LINE, line.color) }
         }
     }
 
@@ -77,13 +87,19 @@ abstract class TeamLinesSection : TeamSection {
     }
 
     private fun height(line: TeamLine, panel: CategoryPanel) = when (line) {
-        is TeamText -> (wrapped(line, panel).size * LINE).let { if (line.buttons.isEmpty()) it else maxOf(ROW, it + BUTTON_TEXT_Y) }
+        is TeamText -> {
+            val text = (wrapped(line, panel).size * LINE).let { if (line.buttons.isEmpty()) it else maxOf(ROW, it + BUTTON_TEXT_Y) }
+            maxOf(text, line.icon?.let { it.size + ICON_SPACE } ?: 0)
+        }
         is TeamInput, is TeamColors, is TeamCheck -> ROW
         is TeamMap -> ClaimMapWidget.HEIGHT
         TeamGap -> GAP
     }
 
-    private fun wrapped(line: TeamText, panel: CategoryPanel) = font.split(line.text, panel.width - width(line.buttons))
+    private fun wrapped(line: TeamText, panel: CategoryPanel) = font.split(line.text, panel.width - width(line.buttons) - width(line.icon))
+
+    /** With the space after it. */
+    private fun width(icon: TeamLineIcon?) = if (icon == null) 0 else icon.size + BUTTON_GAP
 
     /** With the space before each one. */
     private fun width(buttons: List<TeamAction>) = buttons.sumOf { TeamButton.width(it.label, it.confirm) + BUTTON_GAP }
@@ -96,6 +112,7 @@ abstract class TeamLinesSection : TeamSection {
         const val BUTTON_GAP = 4
         const val COLOR_STEP = TeamColorButton.SIZE + 2
         const val BUTTON_TEXT_Y = 3
+        const val ICON_SPACE = 3
         const val ROW = TeamButton.HEIGHT + 2
 
         val font get() = Minecraft.getInstance().font

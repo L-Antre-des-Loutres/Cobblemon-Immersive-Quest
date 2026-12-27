@@ -30,6 +30,7 @@ class CategoryFrame(private val list: RowColumn, private val area: Column) {
         COLUMN_HEIGHT - 2 * PADDING,
         panelScroll,
         tablet,
+        scrollToTop = { panelScroll = 0 },
     )
 
     /** Adds one row per title. Choosing one starts its panel at the top, then calls [chosen]. */

@@ -6,7 +6,15 @@ import net.minecraft.client.gui.components.AbstractWidget
  * The panel on the right of a page with categories, such as the settings or the team, inside its margins, in screen coordinates.
  * [scroll] is how far it is scrolled, in pixels.
  */
-class CategoryPanel(val x: Int, val y: Int, val width: Int, val height: Int, val scroll: Int, private val tablet: Tablet) {
+class CategoryPanel(
+    val x: Int,
+    val y: Int,
+    val width: Int,
+    val height: Int,
+    val scroll: Int,
+    private val tablet: Tablet,
+    private val scrollToTop: () -> Unit = {},
+) {
     /** Where the content starts: above [y] once the panel is scrolled. */
     val top get() = y - scroll
 
@@ -17,6 +25,12 @@ class CategoryPanel(val x: Int, val y: Int, val width: Int, val height: Int, val
     fun <T : AbstractWidget> add(widget: T): T {
         if (!shows(widget.y, widget.height)) widget.visible = false
         return tablet.add(widget)
+    }
+
+    /** Fills the panel again, from its top: for a section that now shows something else. */
+    fun restart() {
+        scrollToTop()
+        tablet.rebuild()
     }
 
     fun shows(widgetY: Int, widgetHeight: Int) = widgetY >= y && widgetY + widgetHeight <= y + height

@@ -12,4 +12,4 @@ open class TeamSectionRegistry(private val builtIn: List<TeamSection>) {
 }
 
 /** The sections shown on the team page. Register new ones when the client starts. */
-object TeamSections : TeamSectionRegistry(listOf(MyTeamSection, InvitationsSection, ClaimsSection, PermissionsSection))
+object TeamSections : TeamSectionRegistry(listOf(MyTeamSection, InvitationsSection, ClaimsSection, PermissionsSection, DirectorySection))
