@@ -9,6 +9,7 @@ import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.AbstractWidget
+import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.resources.sounds.SimpleSoundInstance
 import net.minecraft.network.chat.Component
@@ -46,6 +47,13 @@ class QuestInterfaceScreen(
     }
 
     override fun rebuild() = rebuildWidgets()
+
+    // The server can send something while the player types: they go on typing if the page kept the same box
+    override fun rebuildWidgets() {
+        val typing = focused as? EditBox
+        super.rebuildWidgets()
+        if (typing != null && typing in children()) focused = typing
+    }
 
     override fun getTitle(): Component = page.title
 
@@ -159,6 +167,8 @@ class QuestInterfaceScreen(
     }
 
     override fun keyPressed(key: Int, scanCode: Int, modifiers: Int): Boolean {
+        // The keys that close the tablet are letters
+        if ((focused as? EditBox)?.canConsumeInput() == true) return super.keyPressed(key, scanCode, modifiers)
         val inventory = Minecraft.getInstance().options.keyInventory
         if (OPEN_KEY.matches(key, scanCode) || inventory.matches(key, scanCode)) {
             onClose()

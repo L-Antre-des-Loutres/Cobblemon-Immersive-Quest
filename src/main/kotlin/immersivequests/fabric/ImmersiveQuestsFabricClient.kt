@@ -172,7 +172,11 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register { client ->
             while (QuestInterfaceScreen.OPEN_KEY.consumeClick()) {
-                if (client.screen == null) client.setScreen(QuestInterfaceScreen(library, completed, counts, ::abandon))
+                if (client.screen == null) {
+                    // Not the one from the last time the tablet was open
+                    teamRefusal = null
+                    client.setScreen(QuestInterfaceScreen(library, completed, counts, ::abandon))
+                }
             }
         }
     }
