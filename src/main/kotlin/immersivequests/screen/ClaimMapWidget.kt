@@ -3,7 +3,6 @@ package immersivequests.screen
 import immersivequests.ImmersiveQuests
 import immersivequests.model.Claim
 import immersivequests.model.ClaimMap
-import immersivequests.model.TeamInfo
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.AbstractWidget
@@ -16,36 +15,34 @@ import kotlin.math.floor
 
 /**
  * The chunks around the player, the north at the top, one square each in the colour of who claims it.
- * The chunks of the player's team have a white outline, and the player's chunk, [here], a dot. The one under the mouse says whose it is.
- * With [free], clicking a chunk of the team calls it.
+ * The chunks of [TeamMap.own], the player's team or the zone being changed, have a white outline, and the player's chunk a dot.
+ * The one under the mouse says whose it is. Clicking a free chunk calls [TeamMap.add], and one of [TeamMap.own] calls [TeamMap.remove].
+ * It is cut at the edges of the [panel], to be added with [CategoryPanel.addCut].
  */
-class ClaimMapWidget(
-    x: Int,
-    y: Int,
-    private val map: ClaimMap,
-    private val here: Claim,
-    private val team: TeamInfo,
-    private val free: ((Claim) -> Unit)?,
-) : AbstractWidget(x, y, WIDTH, HEIGHT, ImmersiveQuests.message("interface.team_claims")) {
-    private val chunks = ClaimMap.chunks(map.center)
-    // The team's own chunks come from the team, which the server sends first when they change
-    private val mine = team.claims.toSet()
-    private val others = map.owners.filter { it.id != team.id }.flatMap { owner -> owner.chunks.map { it to owner } }.toMap()
+class ClaimMapWidget(private val panel: CategoryPanel, y: Int, private val line: TeamMap) :
+    AbstractWidget(panel.x + (panel.width - WIDTH) / 2, y, WIDTH, HEIGHT, ImmersiveQuests.message("interface.team_claims")) {
+    private val own = line.own
+    private val chunks = ClaimMap.chunks(line.map.center)
+    private val mine = own.chunks.toSet()
+    private val others = line.map.owners.filter { it.id != own.id }.flatMap { owner -> owner.chunks.map { it to owner } }.toMap()
 
     override fun renderWidget(graphics: GuiGraphics, mouseX: Int, mouseY: Int, delta: Float) {
+        graphics.enableScissor(panel.x, panel.y, panel.x + panel.width, panel.y + panel.height)
         chunks.forEachIndexed { index, chunk ->
             val left = x + index % COLUMNS * STEP
             val top = y + index / COLUMNS * STEP
             graphics.fill(left, top, left + SQUARE, top + SQUARE, color(chunk))
             if (chunk in mine) graphics.renderOutline(left, top, SQUARE, SQUARE, QuestInterfaceScreen.TEXT)
-            if (chunk == here) {
+            if (chunk == line.here) {
                 // Black around the white, to be seen on every colour
                 graphics.fill(left + 2, top + 2, left + SQUARE - 2, top + SQUARE - 2, OPAQUE)
                 graphics.fill(left + 3, top + 3, left + SQUARE - 3, top + SQUARE - 3, QuestInterfaceScreen.TEXT)
             }
         }
 
-        val index = if (isHovered) indexAt(mouseX.toDouble() - x, mouseY.toDouble() - y) else null
+        graphics.disableScissor()
+
+        val index = if (isHovered && isInPanel(mouseY.toDouble())) indexAt(mouseX.toDouble() - x, mouseY.toDouble() - y) else null
         if (index != null) showTooltip(index)
     }
 
@@ -63,7 +60,7 @@ class ClaimMapWidget(
     private fun color(chunk: Claim): Int {
         val other = others[chunk]
         return when {
-            chunk in mine -> team.color?.let { it or OPAQUE } ?: QuestInterfaceScreen.COMPLETED_TEXT
+            chunk in mine -> own.color?.let { it or OPAQUE } ?: QuestInterfaceScreen.COMPLETED_TEXT
             other != null -> other.color?.let { it or OPAQUE } ?: QuestInterfaceScreen.LOCKED_TEXT
             else -> FREE
         }
@@ -72,24 +69,36 @@ class ClaimMapWidget(
     private fun describe(chunk: Claim): Component {
         val other = others[chunk]
         val owner = when {
-            chunk in mine -> teamName(team.name, team.color)
+            chunk in mine -> teamName(own.name, own.color)
             other != null -> teamName(other.name, other.color)
             else -> ImmersiveQuests.message("team.wilderness")
         }
         val text = Component.empty().append(owner).append("\n").append(ImmersiveQuests.message("interface.team_map_position", chunk.blockX, chunk.blockZ))
-        if (canFree(chunk)) text.append("\n").append(ImmersiveQuests.message("interface.team_map_free"))
+        when (action(chunk)) {
+            null -> {}
+            line.add -> text.append("\n").append(ImmersiveQuests.message("interface.team_map_add"))
+            else -> text.append("\n").append(ImmersiveQuests.message("interface.team_map_free"))
+        }
         return text
     }
 
-    private fun canFree(chunk: Claim) = free != null && chunk in mine
+    /** What clicking this chunk does, or null for nothing. */
+    private fun action(chunk: Claim): ((Claim) -> Unit)? = when (chunk) {
+        in mine -> line.remove
+        in others -> null
+        else -> line.add
+    }
+
+    private fun isInPanel(mouseY: Double) = mouseY >= panel.y && mouseY < panel.y + panel.height
 
     private fun chunkAt(mouseX: Double, mouseY: Double) = indexAt(mouseX - x, mouseY - y)?.let(chunks::get)
 
     // The other chunks do nothing, so they make no sound either
-    override fun clicked(mouseX: Double, mouseY: Double) = super.clicked(mouseX, mouseY) && chunkAt(mouseX, mouseY)?.let(::canFree) == true
+    override fun clicked(mouseX: Double, mouseY: Double) =
+        super.clicked(mouseX, mouseY) && isInPanel(mouseY) && chunkAt(mouseX, mouseY)?.let(::action) != null
 
     override fun onClick(mouseX: Double, mouseY: Double) {
-        chunkAt(mouseX, mouseY)?.let { free?.invoke(it) }
+        chunkAt(mouseX, mouseY)?.let { action(it)?.invoke(it) }
     }
 
     override fun playDownSound(sounds: SoundManager) = sounds.play(QuestInterfaceScreen.pokedexSound("click_short"))

@@ -21,13 +21,19 @@ object TeamIcon {
     /** The emblem each team had when its texture was made, by team. */
     private val emblems = mutableMapOf<UUID, Emblem>()
 
-    /** Draws it as a square of [size] pixels: a multiple of 8, for the pixels of the head to stay square. */
+    /** Draws it as a square of [size] pixels: a multiple of [Emblem.SIZE], so every pixel of the emblem shows and has the same size. */
     fun draw(graphics: GuiGraphics, team: TeamInfo, x: Int, y: Int, size: Int) {
-        val emblem = team.emblem
+        val emblem = team.emblem ?: return drawHead(graphics, team.leader, x, y, size)
         // Needed for the fade-in
         RenderSystem.enableBlend()
-        if (emblem == null) PlayerFaceRenderer.draw(graphics, skin(team.leader), x, y, size)
-        else graphics.blit(texture(team.id, emblem), x, y, size, size, 0f, 0f, Emblem.SIZE, Emblem.SIZE, Emblem.SIZE, Emblem.SIZE)
+        graphics.blit(texture(team.id, emblem), x, y, size, size, 0f, 0f, Emblem.SIZE, Emblem.SIZE, Emblem.SIZE, Emblem.SIZE)
+        RenderSystem.disableBlend()
+    }
+
+    /** Draws the head of a player as a square of [size] pixels, a multiple of 8. */
+    fun drawHead(graphics: GuiGraphics, player: UUID, x: Int, y: Int, size: Int) {
+        RenderSystem.enableBlend()
+        PlayerFaceRenderer.draw(graphics, skin(player), x, y, size)
         RenderSystem.disableBlend()
     }
 

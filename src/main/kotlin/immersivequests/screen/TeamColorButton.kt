@@ -7,15 +7,15 @@ import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.client.sounds.SoundManager
 import net.minecraft.network.chat.Component
 
-/** A square of one [color], RGB, to give it to the team. The team's current colour, and the one under the mouse, have an outline. */
-class TeamColorButton(x: Int, y: Int, private val color: Int, private val selected: Boolean, private val press: () -> Unit) :
+/** A square of one [color], RGB, to choose it. The [selected] one, and the one under the mouse, have an outline. */
+class TeamColorButton(x: Int, y: Int, private val color: Int, private val selected: () -> Boolean, private val press: () -> Unit) :
     AbstractButton(x, y, SIZE, SIZE, Component.literal(Team.formatColor(color))) {
 
     override fun onPress() = press()
 
     override fun renderWidget(graphics: GuiGraphics, mouseX: Int, mouseY: Int, delta: Float) {
         graphics.fill(x + 1, y + 1, x + SIZE - 1, y + SIZE - 1, OPAQUE or color)
-        if (selected) graphics.renderOutline(x, y, SIZE, SIZE, QuestInterfaceScreen.TEXT)
+        if (selected()) graphics.renderOutline(x, y, SIZE, SIZE, QuestInterfaceScreen.TEXT)
         else if (isHoveredOrFocused) graphics.renderOutline(x, y, SIZE, SIZE, QuestInterfaceScreen.FADED_TEXT)
     }
 

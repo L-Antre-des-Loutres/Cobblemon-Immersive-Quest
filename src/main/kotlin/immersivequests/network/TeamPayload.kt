@@ -52,7 +52,7 @@ data class TeamPayload(val team: TeamInfo?, val invitations: List<TeamInvitation
         )
 
         // By name: a setting unknown to the other side is dropped
-        private val ALLOWED: StreamCodec<ByteBuf, Set<ClaimSetting>> = ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list())
+        internal val ALLOWED: StreamCodec<ByteBuf, Set<ClaimSetting>> = ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list())
             .map({ keys -> keys.mapNotNull(ClaimSetting::of).toSet() }, { settings -> settings.map { it.key } })
 
         // More fields than StreamCodec.composite takes

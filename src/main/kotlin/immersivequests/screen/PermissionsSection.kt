@@ -7,7 +7,7 @@ import immersivequests.model.TeamInfo
 import net.minecraft.network.chat.Component
 
 /** What players outside the team can do in its claims. Every member sees it, only the leader changes it. */
-object PermissionsSection : TeamLinesSection() {
+object PermissionsSection : TeamLinesSection(), TeamSection {
     override val title: Component = ImmersiveQuests.message("interface.team_permissions")
 
     override fun lines(): List<TeamLine> {

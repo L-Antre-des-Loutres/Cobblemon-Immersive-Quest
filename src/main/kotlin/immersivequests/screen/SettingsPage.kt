@@ -1,6 +1,7 @@
 package immersivequests.screen
 
 import immersivequests.ImmersiveQuests
+import immersivequests.fabric.ImmersiveQuestsFabricClient
 import immersivequests.screen.QuestInterfaceScreen.Companion.LEFT_LIST
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -25,13 +26,23 @@ class SettingsPage(private val tablet: Tablet) : TabletPage {
     override val background = BACKGROUND
     override val image get() = tab.image(admin)
 
+    override fun opened() {
+        tab = SettingsTab.kept(tab, admin)
+        // It was about something the player did elsewhere
+        ImmersiveQuestsFabricClient.forgetRefusal()
+        category?.opened()
+    }
+
     override fun addWidgets() {
         val admin = admin
         tab = SettingsTab.kept(tab, admin)
         val tabs = SettingsTab.shown(admin)
-        QuestTab.addTabs(tablet, tabs.map { it.title }, tabs.indexOf(tab)) { index -> tab = tabs[index] }
+        QuestTab.addTabs(tablet, tabs.map { it.title }, tabs.indexOf(tab)) { index ->
+            tab = tabs[index]
+            opened()
+        }
 
-        frame.addRows(tablet, categories.map { it.title })
+        frame.addRows(tablet, categories.map { it.title }, ::opened)
         category?.addWidgets(frame.panel(tablet))
     }
 

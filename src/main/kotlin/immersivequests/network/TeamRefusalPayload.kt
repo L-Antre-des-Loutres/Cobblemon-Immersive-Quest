@@ -7,7 +7,7 @@ import net.minecraft.network.chat.ComponentSerialization
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 
-/** Tells a player why the server refused what their tablet asked about teams, such as a name already taken. */
+/** Tells a player why the server refused what their tablet asked about teams or zones, such as a name already taken. */
 data class TeamRefusalPayload(val message: Component) : CustomPacketPayload {
     override fun type() = TYPE
 

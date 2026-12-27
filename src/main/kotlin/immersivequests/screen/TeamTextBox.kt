@@ -7,10 +7,10 @@ import net.minecraft.client.gui.components.EditBox
 import net.minecraft.network.chat.Component
 
 /**
- * A box to type in, in the panel of the team page, drawn with the image of the rows of its list. Enter calls [submit].
+ * A box to type in, in the panel of the team page or of a settings category, drawn with the image of the [rows] of its list. Enter calls [submit].
  * Add the same one again when the page is rebuilt, so what was typed stays and the player can go on typing.
  */
-class TeamTextBox(label: Component, maxLength: Int, private val submit: () -> Unit) :
+class TeamTextBox(label: Component, maxLength: Int, private val submit: () -> Unit, private val rows: RowStyle = RowStyle.TEAM) :
     EditBox(Minecraft.getInstance().font, 0, 0, ROW_WIDTH, TeamButton.HEIGHT, label) {
     init {
         isBordered = false
@@ -24,7 +24,7 @@ class TeamTextBox(label: Component, maxLength: Int, private val submit: () -> Un
     override fun onClick(mouseX: Double, mouseY: Double) = super.onClick(mouseX - MARGIN_X, mouseY)
 
     override fun renderWidget(graphics: GuiGraphics, mouseX: Int, mouseY: Int, delta: Float) {
-        graphics.teamRow("selected", x, y, width)
+        rows.draw(graphics, "selected", x, y, width)
         graphics.pose().pushPose()
         graphics.pose().translate(MARGIN_X.toFloat(), MARGIN_Y.toFloat(), 0f)
         super.renderWidget(graphics, mouseX, mouseY, delta)

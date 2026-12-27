@@ -5,35 +5,25 @@ import immersivequests.fabric.ImmersiveQuestsFabricClient
 import immersivequests.model.Claim
 import immersivequests.model.ClaimMap
 import immersivequests.model.TeamInfo
-import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
 
 /** The team's claims on a map of the chunks around the player. Its leader claims and frees them there. */
-object ClaimsSection : TeamLinesSection() {
+object ClaimsSection : TeamLinesSection(), TeamSection {
     override val title: Component = ImmersiveQuests.message("interface.team_claims")
 
-    /** Where the player stood and what their team claimed when the map was last asked for. */
-    private var asked: Pair<Claim, List<Claim>>? = null
+    private val mapRequest = ClaimMapRequest()
 
-    override fun opened() {
-        asked = null
-    }
-
-    private fun here(): Claim? = Minecraft.getInstance().player?.let { Claim.at(it.level(), it.blockPosition()) }
+    override fun opened() = mapRequest.forget()
 
     override fun render(graphics: GuiGraphics, panel: CategoryPanel) {
-        val now = here()?.let { it to ImmersiveQuestsFabricClient.team?.claims.orEmpty() }
-        if (now != null && now != asked) {
-            asked = now
-            ImmersiveQuestsFabricClient.requestClaimMap()
-        }
-        super.render(graphics, panel)
+        playerChunk()?.let { mapRequest.update(it to ImmersiveQuestsFabricClient.team?.claims.orEmpty()) }
+        super<TeamLinesSection>.render(graphics, panel)
     }
 
     override fun lines(): List<TeamLine> {
         val team = ImmersiveQuestsFabricClient.team ?: return listOf(TeamText(ImmersiveQuests.message("interface.team_none")))
-        val here = here() ?: return emptyList()
+        val here = playerChunk() ?: return emptyList()
         // Only the team's own chunks until the server answers
         val map = ImmersiveQuestsFabricClient.claimMap ?: ClaimMap(here, emptyList())
         return lines(team, map, here, ImmersiveQuestsFabricClient.isLeader, ImmersiveQuestsFabricClient.teamRefusal)
@@ -49,7 +39,8 @@ object ClaimsSection : TeamLinesSection() {
             TeamText(count, buttons = if (leader) listOf(button) else emptyList()),
             refusal?.let(::TeamText),
             TeamGap,
-            TeamMap(map, here, team, free),
+            // Its own chunks come from the team, which the server sends first when they change
+            TeamMap(map, here, ClaimMap.Owner(team.id, team.name, team.color, team.claims), remove = free),
             TeamGap,
             if (refusal == null) TeamText(ImmersiveQuests.message("interface.team_map_help"), QuestInterfaceScreen.FADED_TEXT) else null,
         )

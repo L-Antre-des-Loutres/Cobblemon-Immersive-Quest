@@ -8,7 +8,7 @@ import net.minecraft.network.chat.Component
 import java.util.UUID
 
 /** The invitations to join a team: to answer them without a team, to send and cancel them as a leader. */
-object InvitationsSection : TeamLinesSection() {
+object InvitationsSection : TeamLinesSection(), TeamSection {
     override val title: Component = ImmersiveQuests.message("interface.team_invitations")
 
     private const val MAX_PLAYER_NAME = 16
@@ -25,7 +25,7 @@ object InvitationsSection : TeamLinesSection() {
         // Once the player is invited, the box is ready for another one
         val typed = player?.value?.trim()
         if (ImmersiveQuestsFabricClient.team?.invited.orEmpty().any { it.name.equals(typed, ignoreCase = true) }) player?.value = ""
-        super.addWidgets(panel)
+        super<TeamLinesSection>.addWidgets(panel)
     }
 
     override fun lines(): List<TeamLine> {

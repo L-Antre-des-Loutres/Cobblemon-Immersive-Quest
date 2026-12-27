@@ -23,11 +23,20 @@ class DirectorySectionTest {
 
     @Test
     fun `each team has a line with its icon`() {
-        val lines = DirectorySection.list(listOf(rockets, lagoon))
+        val lines = DirectorySection.list(listOf(rockets, lagoon), own = null)
 
         assertEquals(listOf("Teams (2):", "Red Rockets - 1/2 online [View]", "Blue Lagoon - 0/1 online [View]"), shown(lines))
-        assertEquals(listOf(null, rockets, lagoon), lines.map { it.icon?.team })
-        assertEquals(listOf("There are no teams yet."), shown(DirectorySection.list(emptyList())))
+        assertEquals(listOf(null, rockets, lagoon), lines.map { (it.icon as? TeamLineIcon)?.team })
+        assertEquals(listOf("There are no teams yet."), shown(DirectorySection.list(emptyList(), own = null)))
+    }
+
+    @Test
+    fun `the player's own team comes first and stands out, the others keep their order`() {
+        val other = lagoon.copy(id = UUID.randomUUID(), name = "Zebras")
+        val lines = DirectorySection.list(listOf(lagoon, rockets, other), own = rockets.id).drop(1)
+
+        assertEquals(listOf(rockets, lagoon, other), lines.map { (it.icon as TeamLineIcon).team })
+        assertEquals(listOf(true, false, false), lines.map { it.background != null })
     }
 
     @Test

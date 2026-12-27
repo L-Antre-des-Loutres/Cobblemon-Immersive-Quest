@@ -6,6 +6,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import immersivequests.ImmersiveQuests
 import immersivequests.model.Claim
+import immersivequests.model.ClaimSetting
 import immersivequests.model.Team
 import immersivequests.model.Zone
 import immersivequests.storage.Claims
@@ -15,6 +16,7 @@ import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.network.chat.Component
+import net.minecraft.server.MinecraftServer
 
 /**
  * `/immersivequests zone`, for operators: the chunks the server protects, like a spawn, and what players can do there.
@@ -24,7 +26,7 @@ object ZoneCommands {
     private const val ZONE = "zone"
     private const val NAME = "name"
     private const val RADIUS = "radius"
-    private const val MAX_RADIUS = 16
+    const val MAX_RADIUS = 16
 
     fun command(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal("zone")
         .then(Commands.literal("list").executes(::list))
@@ -82,43 +84,56 @@ object ZoneCommands {
 
     private fun create(context: CommandContext<CommandSourceStack>): Int {
         val name = StringArgumentType.getString(context, NAME)
-        val zones = Zones.of(context.source.server)
-        val refusal = nameRefusal(zones, null, name)
-        if (refusal == null) zones.create(name)
-        return answer(context, refusal) { ImmersiveQuests.message("zone.created", name) }
+        return answer(context, create(context.source.server, name)) { ImmersiveQuests.message("zone.created", name) }
+    }
+
+    // The functions below are shared with the tablet. They return why nothing was done, or null
+
+    fun create(server: MinecraftServer, name: String): Component? {
+        val zones = Zones.of(server)
+        return nameRefusal(zones, null, name).also { if (it == null) zones.create(name) }
     }
 
     private fun rename(context: CommandContext<CommandSourceStack>): Int {
         val zone = typedZone(context) ?: return 0
         val name = StringArgumentType.getString(context, NAME)
-        val zones = Zones.of(context.source.server)
-        val refusal = nameRefusal(zones, zone, name)
-        if (refusal == null) zones.rename(zone.id, name)
-        return answer(context, refusal) { ImmersiveQuests.message("zone.renamed", zone.name, name) }
+        return answer(context, rename(context.source.server, zone, name)) { ImmersiveQuests.message("zone.renamed", zone.name, name) }
+    }
+
+    fun rename(server: MinecraftServer, zone: Zone, name: String): Component? {
+        val zones = Zones.of(server)
+        return nameRefusal(zones, zone, name).also { if (it == null) zones.rename(zone.id, name) }
     }
 
     /** Why [zone], or a new one if null, cannot take this name, or null if it can. The same rules as for teams. */
     internal fun nameRefusal(zones: Zones, zone: Zone?, name: String): Component? =
         Team.nameRefusal(name) ?: zones.named(name)?.takeIf { it.id != zone?.id }?.let { ImmersiveQuests.message("zone.name_taken", it.name) }
 
-    /** Frees its chunks. */
     private fun delete(context: CommandContext<CommandSourceStack>): Int {
         val zone = typedZone(context) ?: return 0
-        val claims = Claims.of(context.source.server)
-        val chunks = claims.of(zone.id).size
-        val refusal = if (Zones.of(context.source.server).delete(zone.id)) null else ImmersiveQuests.message("zone.cannot_delete", zone.name)
-        if (refusal == null) claims.forgetTeam(zone.id)
-        return answer(context, refusal) { ImmersiveQuests.message("zone.deleted", zone.name, chunks) }
+        val chunks = Claims.of(context.source.server).of(zone.id).size
+        return answer(context, delete(context.source.server, zone)) { ImmersiveQuests.message("zone.deleted", zone.name, chunks) }
     }
 
-    /** All the chunks or none: nothing is taken from a team or another zone. */
+    /** Frees its chunks. */
+    fun delete(server: MinecraftServer, zone: Zone): Component? {
+        if (!Zones.of(server).delete(zone.id)) return ImmersiveQuests.message("zone.cannot_delete", zone.name)
+        Claims.of(server).forgetTeam(zone.id)
+        return null
+    }
+
     private fun claim(context: CommandContext<CommandSourceStack>, radius: Int): Int {
         val zone = typedZone(context) ?: return 0
-        val server = context.source.server
+        val (added, refusal) = claim(context.source.server, zone, around(ClaimCommands.chunkOf(context.source), radius))
+        return answer(context, refusal, added) { ImmersiveQuests.message("zone.claimed", added, zone.name) }
+    }
+
+    /** All the chunks or none: nothing is taken from a team or another zone. Also returns how many were missing. */
+    fun claim(server: MinecraftServer, zone: Zone, chunks: List<Claim>): Pair<Int, Component?> {
         val claims = Claims.of(server)
-        val (free, refusal) = claimable(Teams.of(server), Zones.of(server), claims, zone, around(ClaimCommands.chunkOf(context.source), radius))
+        val (free, refusal) = claimable(Teams.of(server), Zones.of(server), claims, zone, chunks)
         if (refusal == null) free.forEach { claims.claim(it, zone.id) }
-        return answer(context, refusal, free.size) { ImmersiveQuests.message("zone.claimed", free.size, zone.name) }
+        return free.size to refusal
     }
 
     /** The [chunks] that [zone] does not have yet, and why it cannot claim them, or null if it can. */
@@ -141,11 +156,16 @@ object ZoneCommands {
 
     private fun unclaim(context: CommandContext<CommandSourceStack>, radius: Int): Int {
         val zone = typedZone(context) ?: return 0
-        val claims = Claims.of(context.source.server)
-        val owned = around(ClaimCommands.chunkOf(context.source), radius).filter { claims.owner(it) == zone.id }
+        val (removed, refusal) = unclaim(context.source.server, zone, around(ClaimCommands.chunkOf(context.source), radius))
+        return answer(context, refusal, removed) { ImmersiveQuests.message("zone.unclaimed", removed, zone.name) }
+    }
+
+    /** Those of the [chunks] that are in the zone. Also returns how many. */
+    fun unclaim(server: MinecraftServer, zone: Zone, chunks: List<Claim>): Pair<Int, Component?> {
+        val claims = Claims.of(server)
+        val owned = chunks.filter { claims.owner(it) == zone.id }
         owned.forEach(claims::unclaim)
-        val refusal = if (owned.isEmpty()) ImmersiveQuests.message("zone.not_claimed", zone.name) else null
-        return answer(context, refusal, owned.size) { ImmersiveQuests.message("zone.unclaimed", owned.size, zone.name) }
+        return owned.size to if (owned.isEmpty()) ImmersiveQuests.message("zone.not_claimed", zone.name) else null
     }
 
     private fun settings(context: CommandContext<CommandSourceStack>): Int {
@@ -157,9 +177,17 @@ object ZoneCommands {
 
     private fun setSetting(context: CommandContext<CommandSourceStack>, allowed: Boolean): Int {
         val zone = typedZone(context) ?: return 0
-        val (setting, refusal) = ClaimCommands.settingChange(zone, StringArgumentType.getString(context, ClaimCommands.SETTING), allowed)
-        if (setting != null && refusal == null) Zones.of(context.source.server).setAllowed(zone.id, setting, allowed)
+        val typed = StringArgumentType.getString(context, ClaimCommands.SETTING)
         val key = if (allowed) "zone.setting_allowed" else "zone.setting_forbidden"
-        return answer(context, refusal) { ImmersiveQuests.message(key, setting!!.displayName(), zone.name) }
+        return answer(context, setSetting(context.source.server, zone, typed, allowed)) {
+            ImmersiveQuests.message(key, ClaimSetting.of(typed)!!.displayName(), zone.name)
+        }
+    }
+
+    /** [key] is a [ClaimSetting.key]. */
+    fun setSetting(server: MinecraftServer, zone: Zone, key: String, allowed: Boolean): Component? {
+        val (setting, refusal) = ClaimCommands.settingChange(zone, key, allowed)
+        if (setting != null && refusal == null) Zones.of(server).setAllowed(zone.id, setting, allowed)
+        return refusal
     }
 }

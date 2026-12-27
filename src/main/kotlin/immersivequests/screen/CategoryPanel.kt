@@ -27,6 +27,12 @@ class CategoryPanel(
         return tablet.add(widget)
     }
 
+    /** Adds a widget that stays when it is only partly inside the panel. It must cut itself at the panel's edges. */
+    fun <T : AbstractWidget> addCut(widget: T): T {
+        if (widget.y >= y + height || widget.y + widget.height <= y) widget.visible = false
+        return tablet.add(widget)
+    }
+
     /** Fills the panel again, from its top: for a section that now shows something else. */
     fun restart() {
         scrollToTop()

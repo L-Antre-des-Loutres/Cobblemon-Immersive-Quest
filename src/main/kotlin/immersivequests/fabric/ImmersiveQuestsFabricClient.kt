@@ -8,6 +8,7 @@ import immersivequests.model.QuestLibrary
 import immersivequests.model.Team
 import immersivequests.model.TeamInfo
 import immersivequests.model.TeamInvitation
+import immersivequests.model.ZoneInfo
 import immersivequests.network.AbandonQuestPayload
 import immersivequests.network.ClaimMapPayload
 import immersivequests.network.DirectoryPayload
@@ -19,7 +20,12 @@ import immersivequests.network.TeamPayload
 import immersivequests.network.TeamRefusalPayload
 import immersivequests.network.TeamRequestPayload
 import immersivequests.network.TeamRequestPayload.Action
+import immersivequests.network.ZoneRequestPayload
+import immersivequests.network.ZonesPayload
 import immersivequests.screen.QuestInterfaceScreen
+import immersivequests.screen.SettingsCategories
+import immersivequests.screen.SettingsTab
+import immersivequests.screen.ZonesCategory
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper
@@ -69,7 +75,11 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
     var claimMap: ClaimMap? = null
         private set
 
-    /** Why the server refused the last team request, until the next request. For the team page, rebuilt when it comes. */
+    /** The answer to every zone request, for operators: the zones of the server. Empty until it comes. */
+    var zones = emptyList<ZoneInfo>()
+        private set
+
+    /** Why the server refused the last team or zone request, until the next request. For the team page, rebuilt when it comes. */
     var teamRefusal: Component? = null
         private set
 
@@ -142,6 +152,36 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
     /** Leader only: lets players outside the team do this in its claims, or no longer. The team's settings are in [TeamInfo.allowed]. */
     fun setClaimSetting(setting: ClaimSetting, allowed: Boolean) = request(Action.CLAIM_SETTING, "${setting.key} ${if (allowed) "on" else "off"}")
 
+    // For operators. The server answers each one with the new zones, and a teamRefusal when it refused
+
+    fun requestZones() = requestZone(ZoneRequestPayload.Action.LIST)
+
+    fun createZone(name: String) = requestZone(ZoneRequestPayload.Action.CREATE, argument = name)
+
+    fun renameZone(zone: UUID, name: String) = requestZone(ZoneRequestPayload.Action.RENAME, zone, name)
+
+    /** Frees its chunks at once: the page asks for a confirmation first. */
+    fun deleteZone(zone: UUID) = requestZone(ZoneRequestPayload.Action.DELETE, zone)
+
+    /** Adds the square of chunks around [center] to the zone, all or none, then asks for the map again. A [radius] of 0 is one chunk. */
+    fun claimZone(zone: UUID, center: Claim, radius: Int = 0) = requestSquare(ZoneRequestPayload.Action.CLAIM, zone, center, radius)
+
+    /** Takes out of the zone those of the square that are in it, then asks for the map again. */
+    fun unclaimZone(zone: UUID, center: Claim, radius: Int = 0) = requestSquare(ZoneRequestPayload.Action.UNCLAIM, zone, center, radius)
+
+    fun setZoneSetting(zone: UUID, setting: ClaimSetting, allowed: Boolean) =
+        requestZone(ZoneRequestPayload.Action.SETTING, zone, "${setting.key} ${if (allowed) "on" else "off"}")
+
+    private fun requestSquare(action: ZoneRequestPayload.Action, zone: UUID, center: Claim, radius: Int) {
+        requestZone(action, zone, "${center.dimension} ${center.x} ${center.z} $radius")
+        requestClaimMap()
+    }
+
+    private fun requestZone(action: ZoneRequestPayload.Action, zone: UUID? = null, argument: String = "") {
+        teamRefusal = null
+        ClientPlayNetworking.send(ZoneRequestPayload(action, zone, argument))
+    }
+
     private fun request(action: Action, argument: String = "") {
         teamRefusal = null
         ClientPlayNetworking.send(TeamRequestPayload(action, argument))
@@ -151,6 +191,7 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
 
     override fun onInitializeClient() {
         KeyBindingHelper.registerKeyBinding(QuestInterfaceScreen.OPEN_KEY)
+        SettingsCategories.register(SettingsTab.SERVER, ZonesCategory)
 
         ClientPlayNetworking.registerGlobalReceiver(QuestLibraryPayload.TYPE) { payload, context ->
             library = payload.library
@@ -178,6 +219,10 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
             claimMap = payload.map
             rebuildScreen(context.client())
         }
+        ClientPlayNetworking.registerGlobalReceiver(ZonesPayload.TYPE) { payload, context ->
+            zones = payload.zones
+            rebuildScreen(context.client())
+        }
         ClientPlayNetworking.registerGlobalReceiver(TeamRefusalPayload.TYPE) { payload, context ->
             teamRefusal = payload.message
             rebuildScreen(context.client())
@@ -191,6 +236,7 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
             invitablePlayers = emptyList()
             directory = emptyList()
             claimMap = null
+            zones = emptyList()
             teamRefusal = null
         }
 

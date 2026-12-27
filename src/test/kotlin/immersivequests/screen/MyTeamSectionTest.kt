@@ -18,8 +18,8 @@ class MyTeamSectionTest {
     private fun lines(team: TeamInfo, refusal: Component? = null) = MyTeamSection.lines(team, refusal, leader = false).map { it.text.string }
 
     @Test
-    fun `the leader, base and members are listed`() {
-        assertEquals(listOf("Red Rockets", "Leader: Blue", "Base: none", "Members (2):", "- Red", "- Blue (offline)"), lines(team))
+    fun `the leader, base and number of members are listed`() {
+        assertEquals(listOf("Red Rockets", "Leader: Blue", "Base: none", "Members: 1/2 online"), lines(team))
         val base = Base(ResourceLocation.withDefaultNamespace("overworld"), 120, 64, -35)
         assertEquals("Base: minecraft:overworld 120, 64, -35", lines(team.copy(base = base))[2])
     }
@@ -37,13 +37,13 @@ class MyTeamSectionTest {
     }
 
     @Test
-    fun `only the leader sets the base and manages the other members`() {
+    fun `only the leader sets the base`() {
         fun buttons(leader: Boolean) = MyTeamSection.lines(team, null, leader).drop(1)
             .filter { it.buttons.isNotEmpty() }.associate { line -> line.text.string to line.buttons.map { it.label.string to it.confirm?.string } }
 
         assertEquals(emptyMap<String, Any>(), buttons(leader = false))
         assertEquals(
-            mapOf("Base: none" to listOf("Set here" to null), "- Red" to listOf("Make leader" to "Confirm?", "Kick" to "Confirm?")),
+            mapOf("Base: none" to listOf("Set here" to null)),
             buttons(leader = true),
         )
     }

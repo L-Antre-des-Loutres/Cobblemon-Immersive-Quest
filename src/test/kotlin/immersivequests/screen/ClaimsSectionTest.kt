@@ -36,7 +36,7 @@ class ClaimsSectionTest {
         val lines = claims(team, leader = false)
 
         assertEquals(emptyList<Any>(), buttons(lines))
-        assertNull(lines.filterIsInstance<TeamMap>().single().free)
+        assertNull(lines.filterIsInstance<TeamMap>().single().remove)
     }
 
     @Test

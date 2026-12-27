@@ -2,16 +2,21 @@ package immersivequests.screen
 
 import immersivequests.ImmersiveQuests
 import immersivequests.fabric.ImmersiveQuestsFabricClient
+import immersivequests.model.Emblem
 import immersivequests.model.TeamInfo
 import net.minecraft.network.chat.Component
 import java.util.UUID
 
-/** Every team of the server, in the order they were created: a line for each, then everything about the one the player looks at. */
-object DirectorySection : TeamLinesSection() {
+/** Every team of the server, the player's own first, then in the order they were created: a line for each, then everything about the one the player looks at. */
+object DirectorySection : TeamLinesSection(), TeamSection {
     override val title: Component = ImmersiveQuests.message("interface.team_directory")
 
-    private const val LIST_ICON = 16
-    private const val ICON = 32
+    // As drawn, then doubled: smaller, pixels of the emblem would be lost
+    private const val LIST_ICON = Emblem.SIZE
+    private const val ICON = 2 * Emblem.SIZE
+
+    // Green, and transparent so the name can be read in any colour
+    private const val OWN_BACKGROUND = 0x5055F450
 
     /** The team the player looks at, or null for the list. */
     private var shown: UUID? = null
@@ -26,7 +31,7 @@ object DirectorySection : TeamLinesSection() {
 
     override fun addWidgets(panel: CategoryPanel) {
         restart = panel::restart
-        super.addWidgets(panel)
+        super<TeamLinesSection>.addWidgets(panel)
     }
 
     private fun show(team: UUID?) {
@@ -36,17 +41,19 @@ object DirectorySection : TeamLinesSection() {
 
     override fun lines(): List<TeamLine> {
         val teams = ImmersiveQuestsFabricClient.directory
-        return teams.find { it.id == shown }?.let(::details) ?: list(teams)
+        return teams.find { it.id == shown }?.let(::details) ?: list(teams, ImmersiveQuestsFabricClient.team?.id)
     }
 
-    internal fun list(teams: List<TeamInfo>): List<TeamText> {
+    /** [own] is the player's team, or null without one. */
+    internal fun list(teams: List<TeamInfo>, own: UUID?): List<TeamText> {
         if (teams.isEmpty()) return listOf(TeamText(ImmersiveQuests.message("interface.team_directory_empty")))
-        return listOf(TeamText(ImmersiveQuests.message("interface.team_directory_count", teams.size))) + teams.map { team ->
+        return listOf(TeamText(ImmersiveQuests.message("interface.team_directory_count", teams.size))) + teams.sortedByDescending { it.id == own }.map { team ->
             val online = team.members.count { it.online }
             TeamText(
                 ImmersiveQuests.message("interface.team_directory_entry", teamName(team.name, team.color), online, team.members.size),
                 buttons = listOf(TeamAction(ImmersiveQuests.message("interface.team_view")) { show(team.id) }),
                 icon = TeamLineIcon(team, LIST_ICON),
+                background = OWN_BACKGROUND.takeIf { team.id == own },
             )
         }
     }

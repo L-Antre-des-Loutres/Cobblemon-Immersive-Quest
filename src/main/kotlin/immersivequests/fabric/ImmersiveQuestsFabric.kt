@@ -45,6 +45,7 @@ object ImmersiveQuestsFabric : ModInitializer {
         PayloadTypeRegistry.playC2S().register(AbandonQuestPayload.TYPE, AbandonQuestPayload.CODEC)
         ServerPlayNetworking.registerGlobalReceiver(AbandonQuestPayload.TYPE) { payload, context -> abandon(context.player(), payload) }
         TeamNetworking.register()
+        ZoneNetworking.register()
         ClaimProtection.register()
         ServerPlayConnectionEvents.JOIN.register { handler, _, _ -> sendQuests(handler.player) }
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register { server, _, _ -> server.playerList.players.forEach(::sendQuests) }
