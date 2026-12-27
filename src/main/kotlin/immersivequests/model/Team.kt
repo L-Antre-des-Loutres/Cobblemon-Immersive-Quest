@@ -14,7 +14,7 @@ import java.util.UUID
  * Players outside the team can do what [allowed] says in its claims, and nothing else.
  */
 data class Team(
-    val id: UUID,
+    override val id: UUID,
     val name: String,
     val leader: UUID,
     val members: List<UUID>,
@@ -22,10 +22,12 @@ data class Team(
     val emblem: Emblem? = null,
     val color: Int? = null,
     val base: Base? = null,
-    val allowed: Set<ClaimSetting> = emptySet(),
-) {
+    override val allowed: Set<ClaimSetting> = emptySet(),
+) : ClaimOwner {
     /** The name in the team's colour, if it has one. */
-    fun coloredName(): MutableComponent = Component.literal(name).let { if (color == null) it else it.withColor(color) }
+    override fun coloredName(): MutableComponent = Component.literal(name).let { if (color == null) it else it.withColor(color) }
+
+    override fun isHome(player: UUID) = player in members
 
     companion object {
         const val MAX_NAME_LENGTH = 24

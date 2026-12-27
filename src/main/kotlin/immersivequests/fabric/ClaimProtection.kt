@@ -6,10 +6,13 @@ import com.cobblemon.mod.common.entity.npc.NPCEntity
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
 import immersivequests.ImmersiveQuests
 import immersivequests.model.Claim
+import immersivequests.model.ClaimOwner
 import immersivequests.model.ClaimSetting
 import immersivequests.model.Team
+import immersivequests.model.Zone
 import immersivequests.storage.Claims
 import immersivequests.storage.Teams
+import immersivequests.storage.Zones
 import net.minecraft.ChatFormatting
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback
@@ -64,6 +67,7 @@ import java.util.UUID
  * Explosions break no block and hurt no entity there, players included, fire neither burns nor spreads,
  * water and lava never flow in or out of a claimed chunk, nor react across its border (obsidian, concrete, sponges),
  * and dispensers, pistons and redstone from elsewhere cannot act on another team's claim: see the mixins.
+ * The zones of the server are protected the same way, from every player.
  * A team can let outsiders use some blocks and its animals there: see [ClaimSetting]. They still never break or place blocks.
  * Players see whose land they enter above the hotbar.
  */
@@ -185,21 +189,26 @@ object ClaimProtection {
         return true
     }
 
-    private fun tell(player: ServerPlayer, team: Team) =
-        player.displayClientMessage(ImmersiveQuests.message("team.protected", team.coloredName()), true)
-
-    /** The team whose claim stops this player here, or null if they can act, also because the team allows it with [setting]. */
-    private fun blockingTeam(player: ServerPlayer, level: Level, pos: BlockPos, setting: ClaimSetting? = null): Team? {
-        if (player.uuid in bypassing && player.hasPermissions(Commands.LEVEL_GAMEMASTERS)) return null
-        val team = ownerOf(level, pos) ?: return null
-        return team.takeIf { player.uuid !in it.members && (setting == null || setting !in it.allowed) }
+    private fun tell(player: ServerPlayer, owner: ClaimOwner) {
+        val key = when (owner) {
+            is Team -> "team.protected"
+            is Zone -> "zone.protected"
+        }
+        player.displayClientMessage(ImmersiveQuests.message(key, owner.coloredName()), true)
     }
 
-    private fun ownerOf(level: Level, pos: BlockPos): Team? {
+    /** The team or zone whose claim stops this player here, or null if they can act, also because it allows it with [setting]. */
+    private fun blockingTeam(player: ServerPlayer, level: Level, pos: BlockPos, setting: ClaimSetting? = null): ClaimOwner? {
+        if (player.uuid in bypassing && player.hasPermissions(Commands.LEVEL_GAMEMASTERS)) return null
+        val team = ownerOf(level, pos) ?: return null
+        return team.takeIf { !it.isHome(player.uuid) && (setting == null || setting !in it.allowed) }
+    }
+
+    private fun ownerOf(level: Level, pos: BlockPos): ClaimOwner? {
         val server = (level as? ServerLevel)?.server ?: return null
         val owner = Claims.of(server).owner(Claim.at(level, pos)) ?: return null
         // Claims of a team lost with a damaged save protect nothing
-        return Teams.of(server).byId(owner)
+        return Teams.of(server).byId(owner) ?: Zones.of(server).byId(owner)
     }
 
     /** For the mixins: whether a team protects this block, and the entities in it, from explosions and fire. */

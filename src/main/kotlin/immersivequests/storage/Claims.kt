@@ -5,15 +5,20 @@ import immersivequests.model.Claim
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
+import net.minecraft.nbt.StringTag
 import net.minecraft.nbt.Tag
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.world.level.saveddata.SavedData
 import java.util.UUID
 
-/** The chunks each team protects, in the order they were claimed, saved in the world's `data` folder. A chunk belongs to one team at most. */
+/**
+ * The chunks each team or zone of the server protects, in the order they were claimed, saved in the world's `data` folder.
+ * A chunk belongs to one of them at most. Below, "team" also means a zone: both are known by their id.
+ */
 class Claims : SavedData() {
     private val owners = linkedMapOf<Claim, UUID>()
+    private val closed = linkedSetOf<ResourceLocation>()
 
     private val changeListeners = mutableListOf<(UUID) -> Unit>()
 
@@ -27,6 +32,16 @@ class Claims : SavedData() {
 
     /** The team's chunks, in the order they were claimed. */
     fun of(team: UUID): List<Claim> = owners.filterValues { it == team }.keys.toList()
+
+    /** The dimensions where teams cannot claim. Zones can, and the chunks teams already have there stay theirs. */
+    val closedDimensions: Set<ResourceLocation> get() = closed
+
+    /** Opens or closes a dimension to the claims of teams. Returns false if it already was. */
+    fun setClosed(dimension: ResourceLocation, close: Boolean): Boolean {
+        val changed = if (close) closed.add(dimension) else closed.remove(dimension)
+        if (changed) setDirty()
+        return changed
+    }
 
     /** Returns false if the chunk already belongs to a team. The limit must have been checked before. */
     fun claim(claim: Claim, team: UUID): Boolean {
@@ -62,11 +77,13 @@ class Claims : SavedData() {
                 putInt(Z, claim.z)
             }
         })
+        tag.put(CLOSED, closed.mapTo(ListTag()) { StringTag.valueOf(it.toString()) })
         return tag
     }
 
     companion object {
         private const val CLAIMS = "claims"
+        private const val CLOSED = "closed_dimensions"
         private const val TEAM = "team"
         private const val DIMENSION = "dimension"
         private const val X = "x"
@@ -82,6 +99,7 @@ class Claims : SavedData() {
 
         // Skips damaged claims: if loading failed, Minecraft would start empty and every base would lose its protection
         internal fun load(tag: CompoundTag) = Claims().apply {
+            closed += tag.getList(CLOSED, Tag.TAG_STRING.toInt()).mapNotNull { ResourceLocation.tryParse(it.asString) }
             tag.getList(CLAIMS, Tag.TAG_COMPOUND.toInt()).forEach { entry ->
                 val saved = entry as CompoundTag
                 val team = try {

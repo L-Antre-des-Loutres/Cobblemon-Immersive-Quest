@@ -7,14 +7,18 @@ import immersivequests.ImmersiveQuests
 import immersivequests.fabric.ClaimProtection
 import immersivequests.model.Base
 import immersivequests.model.Claim
+import immersivequests.model.ClaimOwner
 import immersivequests.model.ClaimSetting
 import immersivequests.model.Team
 import immersivequests.storage.Claims
 import immersivequests.storage.Teams
+import immersivequests.storage.Zones
 import net.minecraft.ChatFormatting
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.commands.SharedSuggestionProvider
+import net.minecraft.commands.arguments.DimensionArgument
+import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.Registries
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
@@ -33,6 +37,7 @@ object ClaimCommands {
     internal const val SETTING = "setting"
     internal const val ON = "on"
     internal const val OFF = "off"
+    private const val DIMENSION = "dimension"
 
     fun settings(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal("claimsettings")
         .executes { context ->
@@ -55,9 +60,9 @@ object ClaimCommands {
         SharedSuggestionProvider.suggest(ClaimSetting.entries.map { it.key }, builder)
     }
 
-    /** [header], then each setting and whether players outside [team] are allowed it. */
-    internal fun describeSettings(team: Team, header: Component): List<Component> =
-        listOf(header) + ClaimSetting.entries.map { ImmersiveQuests.message("team.claim_setting_line", it.displayName(), state(it in team.allowed)) }
+    /** [header], then each setting and whether [owner] allows it to players who are not at home in its claims. */
+    internal fun describeSettings(owner: ClaimOwner, header: Component): List<Component> =
+        listOf(header) + ClaimSetting.entries.map { ImmersiveQuests.message("team.claim_setting_line", it.displayName(), state(it in owner.allowed)) }
 
     private fun state(allowed: Boolean): MutableComponent =
         if (allowed) ImmersiveQuests.message("team.claim_setting_on").withStyle(ChatFormatting.GREEN)
@@ -83,11 +88,11 @@ object ClaimCommands {
         return refusal
     }
 
-    /** The setting named [key], or null if there is none; and why [team] cannot turn it [allowed], or null if it can. */
-    internal fun settingChange(team: Team, key: String, allowed: Boolean): Pair<ClaimSetting?, Component?> {
+    /** The setting named [key], or null if there is none; and why [owner] cannot turn it [allowed], or null if it can. */
+    internal fun settingChange(owner: ClaimOwner, key: String, allowed: Boolean): Pair<ClaimSetting?, Component?> {
         val setting = ClaimSetting.of(key)
             ?: return null to ImmersiveQuests.message("team.unknown_claim_setting", key, ClaimSetting.entries.joinToString { it.key })
-        val refusal = if ((setting in team.allowed) == allowed) ImmersiveQuests.message("team.claim_setting_unchanged", setting.displayName(), state(allowed)) else null
+        val refusal = if ((setting in owner.allowed) == allowed) ImmersiveQuests.message("team.claim_setting_unchanged", setting.displayName(), state(allowed)) else null
         return setting to refusal
     }
 
@@ -129,13 +134,72 @@ object ClaimCommands {
         claims.size
     }
 
-    /** `/immersivequests claims bypass`, for operators: ignore every claim until they type it again or the server stops. */
-    fun bypass(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal("claims").then(Commands.literal("bypass").executes { context ->
-        val player = context.source.playerOrException
-        val bypassing = ClaimProtection.toggleBypass(player.uuid)
-        context.source.sendSuccess({ ImmersiveQuests.message(if (bypassing) "team.bypass_on" else "team.bypass_off") }, false)
-        1
-    })
+    /**
+     * `/immersivequests claims`, for operators. `bypass`: ignore every claim until they type it again or the server stops.
+     * `free`: the chunk they stand in, whoever it belongs to. `dimension`: where teams can claim.
+     */
+    fun admin(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal("claims")
+        .then(Commands.literal("bypass").executes { context ->
+            val player = context.source.playerOrException
+            val bypassing = ClaimProtection.toggleBypass(player.uuid)
+            context.source.sendSuccess({ ImmersiveQuests.message(if (bypassing) "team.bypass_on" else "team.bypass_off") }, false)
+            1
+        })
+        .then(Commands.literal("free").executes(::free))
+        .then(
+            Commands.literal("dimension").executes(::listClosed).then(
+                Commands.argument(DIMENSION, DimensionArgument.dimension())
+                    .then(Commands.literal(ON).executes { setClosed(it, close = false) })
+                    .then(Commands.literal(OFF).executes { setClosed(it, close = true) })
+            )
+        )
+
+    /** The chunk of the command, where a player stands or a data pack runs it. */
+    internal fun chunkOf(source: CommandSourceStack): Claim = Claim.at(source.level, BlockPos.containing(source.position))
+
+    /** Also for claims of a team lost with a damaged save. The team's members online are told. */
+    private fun free(context: CommandContext<CommandSourceStack>): Int {
+        val source = context.source
+        val server = source.server
+        val claim = chunkOf(source)
+        val owner = Claims.of(server).owner(claim)
+        if (owner == null) {
+            source.sendFailure(ImmersiveQuests.message("claims.not_claimed"))
+            return 0
+        }
+        val name = ownerName(Teams.of(server), Zones.of(server), owner)
+        val team = Teams.of(server).byId(owner)
+        if (team == null) Claims.of(server).unclaim(claim)
+        else {
+            free(server, team, claim)
+            TeamCommands.tellMembers(server, team, ImmersiveQuests.message("claims.freed_by_operator", claim.x, claim.z, claim.dimension.toString()))
+        }
+        source.sendSuccess({ ImmersiveQuests.message("claims.freed", claim.x, claim.z, name) }, true)
+        return 1
+    }
+
+    private fun listClosed(context: CommandContext<CommandSourceStack>): Int {
+        val closed = Claims.of(context.source.server).closedDimensions
+        val message = if (closed.isEmpty()) ImmersiveQuests.message("claims.dimensions_open")
+            else ImmersiveQuests.message("claims.dimensions_closed", closed.joinToString())
+        context.source.sendSuccess({ message }, false)
+        return closed.size
+    }
+
+    private fun setClosed(context: CommandContext<CommandSourceStack>, close: Boolean): Int {
+        val dimension = DimensionArgument.getDimension(context, DIMENSION).dimension().location()
+        val key = if (close) "claims.dimension_off" else "claims.dimension_on"
+        if (!Claims.of(context.source.server).setClosed(dimension, close)) {
+            context.source.sendFailure(ImmersiveQuests.message("${key}_already", dimension.toString()))
+            return 0
+        }
+        context.source.sendSuccess({ ImmersiveQuests.message(key, dimension.toString()) }, true)
+        return 1
+    }
+
+    /** The team or zone with this id, or the id itself for a team lost with a damaged save. */
+    internal fun ownerName(teams: Teams, zones: Zones, owner: UUID): Component =
+        (teams.byId(owner) ?: zones.byId(owner))?.coloredName() ?: Component.literal(owner.toString())
 
     private fun run(context: CommandContext<CommandSourceStack>, success: Component, action: (ServerPlayer) -> Component?): Int {
         val refusal = action(context.source.playerOrException)
@@ -153,7 +217,7 @@ object ClaimCommands {
         val teams = Teams.of(server)
         val claim = Claim.at(leader.level(), leader.blockPosition())
         val limit = teams.of(leader.uuid)?.let { limit(server, it) } ?: 0
-        val refusal = claimRefusal(teams, claims, leader.uuid, claim, limit)
+        val refusal = claimRefusal(teams, claims, Zones.of(server), leader.uuid, claim, limit)
         if (refusal == null) {
             val team = teams.of(leader.uuid)!!
             claims.claim(claim, team.id)
@@ -163,31 +227,34 @@ object ClaimCommands {
     }
 
     /** Why this player cannot claim this chunk for their team, or null if they can. */
-    internal fun claimRefusal(teams: Teams, claims: Claims, leader: UUID, claim: Claim, limit: Int): Component? {
+    internal fun claimRefusal(teams: Teams, claims: Claims, zones: Zones, leader: UUID, claim: Claim, limit: Int): Component? {
         val team = teams.of(leader) ?: return ImmersiveQuests.message("team.no_team")
         val owner = claims.owner(claim)
         return when {
             team.leader != leader -> ImmersiveQuests.message("team.not_leader")
             owner == team.id -> ImmersiveQuests.message("team.already_claimed")
-            owner != null -> ImmersiveQuests.message("team.claimed_by", teams.byId(owner)?.coloredName() ?: Component.literal(owner.toString()))
+            owner != null && zones.byId(owner) != null -> ImmersiveQuests.message("zone.protected", ownerName(teams, zones, owner))
+            owner != null -> ImmersiveQuests.message("team.claimed_by", ownerName(teams, zones, owner))
+            claim.dimension in claims.closedDimensions -> ImmersiveQuests.message("claims.dimension_refused")
             claims.of(team.id).size >= limit -> ImmersiveQuests.message("team.claim_limit", limit, team.members.size)
             else -> null
         }
     }
 
-    /** Frees one of the chunks of the leader's team, wherever it is. */
     /** Frees one of the chunks of the leader's team, wherever it is. A base in that chunk goes to another claim, see [baseAfterUnclaim]. */
     fun unclaim(leader: ServerPlayer, claim: Claim): Component? {
         val server = leader.server
         val teams = Teams.of(server)
         val claims = Claims.of(server)
         val refusal = unclaimRefusal(teams, claims, leader.uuid, claim)
-        if (refusal == null) {
-            val team = teams.of(leader.uuid)!!
-            claims.unclaim(claim)
-            teams.setBase(team.id, baseAfterUnclaim(team.base, claim, claims.of(team.id)) { centre(server, it) })
-        }
+        if (refusal == null) free(server, teams.of(leader.uuid)!!, claim)
         return refusal
+    }
+
+    private fun free(server: MinecraftServer, team: Team, claim: Claim) {
+        val claims = Claims.of(server)
+        claims.unclaim(claim)
+        Teams.of(server).setBase(team.id, baseAfterUnclaim(team.base, claim, claims.of(team.id)) { centre(server, it) })
     }
 
     /**

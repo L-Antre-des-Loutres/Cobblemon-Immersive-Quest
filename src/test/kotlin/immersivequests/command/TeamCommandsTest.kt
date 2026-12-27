@@ -43,12 +43,12 @@ class TeamCommandsTest {
     fun `says what is wrong with a name`() {
         fun refusal(name: String) = Team.nameRefusal(name)?.string
 
-        assertEquals("A team name cannot be empty.", refusal(""))
-        assertEquals("A team name cannot be empty.", refusal("   "))
-        assertEquals("A team name can have at most 24 characters.", refusal("a".repeat(25)))
-        val characters = "A team name can only contain letters, digits, spaces, - _ and '."
+        assertEquals("The name cannot be empty.", refusal(""))
+        assertEquals("The name cannot be empty.", refusal("   "))
+        assertEquals("The name can have at most 24 characters.", refusal("a".repeat(25)))
+        val characters = "The name can only contain letters, digits, spaces, - _ and '."
         listOf("§cRed", "Team!", "Red\tRockets", "Fire \uD83D\uDD25").forEach { assertEquals(characters, refusal(it), it) }
-        val spaces = "A team name cannot start or end with a space, or have two spaces in a row."
+        val spaces = "The name cannot start or end with a space, or have two spaces in a row."
         listOf(" Red", "Red ", "Red  Rockets").forEach { assertEquals(spaces, refusal(it), it) }
     }
 
@@ -59,7 +59,7 @@ class TeamCommandsTest {
 
         assertEquals("You are already in team \"Red Rockets\". Leave it first.", TeamCommands.createRefusal(teams, player, "Blue")?.string)
         assertEquals("A team named \"Red Rockets\" already exists.", TeamCommands.createRefusal(teams, other, "red ROCKETS")?.string)
-        assertEquals("A team name cannot be empty.", TeamCommands.createRefusal(teams, other, "")?.string)
+        assertEquals("The name cannot be empty.", TeamCommands.createRefusal(teams, other, "")?.string)
         assertNull(TeamCommands.createRefusal(teams, other, "Blue Lagoon"))
     }
 
@@ -115,7 +115,7 @@ class TeamCommandsTest {
         assertNull(refusal(player, "RED ROCKETS"))
         assertEquals("The team is already called \"Red Rockets\".", refusal(player, "Red Rockets"))
         assertEquals("A team named \"Blue Lagoon\" already exists.", refusal(player, "blue lagoon"))
-        assertEquals("A team name cannot be empty.", refusal(player, ""))
+        assertEquals("The name cannot be empty.", refusal(player, ""))
         assertEquals("Only the leader of the team can do that.", refusal(other, "Green Day"))
         assertEquals("You are not in a team.", refusal(UUID.randomUUID(), "Green Day"))
     }

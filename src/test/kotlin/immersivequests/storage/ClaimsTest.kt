@@ -40,6 +40,19 @@ class ClaimsTest {
     }
 
     @Test
+    fun `closed dimensions are the same after saving and loading`() {
+        assertTrue(claims.setClosed(outpost.dimension, true))
+        assertFalse(claims.setClosed(outpost.dimension, true))
+        assertFalse(claims.setClosed(home.dimension, false))
+
+        val loaded = Claims.load(claims.save(CompoundTag(), RegistryAccess.EMPTY))
+        assertEquals(setOf(outpost.dimension), loaded.closedDimensions)
+        assertTrue(loaded.setClosed(outpost.dimension, false))
+        // Saved before dimensions could be closed
+        assertTrue(Claims.load(CompoundTag()).closedDimensions.isEmpty())
+    }
+
+    @Test
     fun `freeing a chunk tells its team`() {
         val told = mutableListOf<UUID>()
         claims.onChange { told += it }

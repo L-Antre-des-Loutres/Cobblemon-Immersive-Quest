@@ -80,7 +80,8 @@ object QuestCommands {
                 })
                 .then(playerCommand("reset") { then(questArgument().executes(::reset)) })
                 .then(TeamAdminCommands.command())
-                .then(ClaimCommands.bypass())
+                .then(ClaimCommands.admin())
+                .then(ZoneCommands.command())
         )
     }
 

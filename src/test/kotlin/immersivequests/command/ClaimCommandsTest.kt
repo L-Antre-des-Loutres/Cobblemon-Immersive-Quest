@@ -6,6 +6,7 @@ import immersivequests.model.Claim
 import immersivequests.model.ClaimSetting
 import immersivequests.storage.Claims
 import immersivequests.storage.Teams
+import immersivequests.storage.Zones
 import net.minecraft.resources.ResourceLocation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -16,6 +17,7 @@ import java.util.UUID
 class ClaimCommandsTest {
     private val teams = Teams()
     private val claims = Claims()
+    private val zones = Zones()
     private val leader = UUID.randomUUID()
     private val member = UUID.randomUUID()
     private val stranger = UUID.randomUUID()
@@ -23,7 +25,7 @@ class ClaimCommandsTest {
     private val next = Claim(ResourceLocation.withDefaultNamespace("overworld"), 4, -5)
 
     private fun claimRefusal(player: UUID, claim: Claim, limit: Int = 2) =
-        ClaimCommands.claimRefusal(teams, claims, player, claim, limit)?.string
+        ClaimCommands.claimRefusal(teams, claims, zones, player, claim, limit)?.string
 
     @Test
     fun `only the leader claims, up to the limit`() {
@@ -61,6 +63,18 @@ class ClaimCommandsTest {
         assertEquals(ClaimSetting.entries.size + 1, lines.size)
         assertEquals("- Chests and other containers: allowed", lines[3])
         assertEquals("- Hitting and using animals: forbidden", lines.last())
+    }
+
+    @Test
+    fun `teams cannot claim in a zone or a closed dimension`() {
+        teams.create("Red Rockets", leader)
+        claims.claim(home, Zones.DEFAULT)
+
+        assertEquals("The server protects this land: Server.", claimRefusal(leader, home))
+        claims.setClosed(next.dimension, true)
+        assertEquals("Teams cannot claim chunks in this dimension.", claimRefusal(leader, next))
+        claims.setClosed(next.dimension, false)
+        assertNull(claimRefusal(leader, next))
     }
 
     @Test
