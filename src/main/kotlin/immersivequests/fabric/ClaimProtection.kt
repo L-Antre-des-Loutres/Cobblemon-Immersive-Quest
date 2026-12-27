@@ -69,7 +69,7 @@ import java.util.UUID
  * and dispensers, pistons and redstone from elsewhere cannot act on another team's claim: see the mixins.
  * The zones of the server are protected the same way, from every player.
  * A team can let outsiders use some blocks and its animals there: see [ClaimSetting]. They still never break or place blocks.
- * Players see whose land they enter above the hotbar.
+ * Players see whose land they enter above the hotbar, also when the chunk they stand in is claimed or freed.
  */
 object ClaimProtection {
     /** How many chunks a team can claim for each of its members. */
@@ -79,8 +79,8 @@ object ClaimProtection {
     /** Operators who ignore claims. Not saved: it ends when the server stops. */
     private val bypassing = mutableSetOf<UUID>()
 
-    /** The claim each player was last seen in, to tell them when they enter or leave a team's land. */
-    private val lastSeen = mutableMapOf<UUID, Pair<Claim, UUID?>>()
+    /** The team or zone whose land each player online was last seen on, or null for the wilderness, to tell them when it changes. */
+    private val lastOwner = mutableMapOf<UUID, UUID?>()
 
     /** Returns whether the operator now ignores claims. */
     fun toggleBypass(player: UUID): Boolean = if (bypassing.remove(player)) false else bypassing.add(player)
@@ -101,7 +101,7 @@ object ClaimProtection {
         UseEntityCallback.EVENT.register { player, level, _, entity, _ -> entityResult(player, level, entity) }
 
         ServerTickEvents.END_SERVER_TICK.register { server -> server.playerList.players.forEach(::announceLand) }
-        ServerPlayConnectionEvents.DISCONNECT.register { handler, _ -> lastSeen.remove(handler.player.uuid) }
+        ServerPlayConnectionEvents.DISCONNECT.register { handler, _ -> lastOwner.remove(handler.player.uuid) }
     }
 
     /**
@@ -256,15 +256,16 @@ object ClaimProtection {
             ?: (entity as? TraceableEntity)?.owner as? ServerPlayer
             ?: entity.passengers.firstNotNullOfOrNull { it as? ServerPlayer }
 
-    /** "Red Rockets" above the hotbar when the player enters a team's land, "Wilderness" when they leave it. */
+    /**
+     * "Red Rockets" above the hotbar when the player enters a team's land, "Wilderness" when they leave it.
+     * The land can also change owner under a player who does not move, so this looks at the owner and not at the chunk.
+     */
     private fun announceLand(player: ServerPlayer) {
-        val claim = Claim.at(player.level(), player.blockPosition())
-        val last = lastSeen[player.uuid]
-        if (last?.first == claim) return
         val team = ownerOf(player.level(), player.blockPosition())
-        lastSeen[player.uuid] = claim to team?.id
+        val justCame = player.uuid !in lastOwner
+        val last = lastOwner.put(player.uuid, team?.id)
         // Nothing when the player comes online
-        if (last == null || last.second == team?.id) return
+        if (justCame || last == team?.id) return
         val message = if (team == null) ImmersiveQuests.message("team.wilderness").withStyle(ChatFormatting.DARK_GREEN)
             else ImmersiveQuests.message("team.entering", team.coloredName())
         player.displayClientMessage(message, true)
