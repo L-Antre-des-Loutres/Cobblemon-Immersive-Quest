@@ -1,5 +1,8 @@
 package immersivequests.screen
 
+import immersivequests.model.Claim
+import immersivequests.model.ClaimMap
+import immersivequests.model.TeamInfo
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
@@ -15,6 +18,12 @@ data class TeamInput(val box: TeamTextBox, val button: TeamAction) : TeamLine
 
 /** Squares of [colors] to choose from, on one row. [selected] is the current one, or null for none. */
 data class TeamColors(val colors: List<Int>, val selected: Int?, val choose: (Int) -> Unit) : TeamLine
+
+/** A box to tick with its [text]. Without [press], it only shows. */
+data class TeamCheck(val text: Component, val ticked: Boolean, val press: (() -> Unit)?) : TeamLine
+
+/** The claims around the player: see [ClaimMapWidget]. */
+data class TeamMap(val map: ClaimMap, val here: Claim, val team: TeamInfo, val free: ((Claim) -> Unit)?) : TeamLine
 
 /** An empty space between two groups. */
 data object TeamGap : TeamLine
@@ -45,6 +54,8 @@ abstract class TeamLinesSection : TeamSection {
             is TeamColors -> line.colors.forEachIndexed { index, color ->
                 panel.add(TeamColorButton(panel.x + index * COLOR_STEP, y + 1, color, color == line.selected) { line.choose(color) })
             }
+            is TeamCheck -> panel.add(TeamCheckBox(panel.x, y, panel.width, line.text, line.ticked, line.press))
+            is TeamMap -> panel.add(ClaimMapWidget(panel.x + (panel.width - ClaimMapWidget.WIDTH) / 2, y, line.map, line.here, line.team, line.free))
             TeamGap -> {}
         }
     }
@@ -67,7 +78,8 @@ abstract class TeamLinesSection : TeamSection {
 
     private fun height(line: TeamLine, panel: CategoryPanel) = when (line) {
         is TeamText -> (wrapped(line, panel).size * LINE).let { if (line.buttons.isEmpty()) it else maxOf(ROW, it + BUTTON_TEXT_Y) }
-        is TeamInput, is TeamColors -> ROW
+        is TeamInput, is TeamColors, is TeamCheck -> ROW
+        is TeamMap -> ClaimMapWidget.HEIGHT
         TeamGap -> GAP
     }
 

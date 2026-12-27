@@ -3,6 +3,7 @@ package immersivequests.network
 import immersivequests.ImmersiveQuests
 import immersivequests.TestMinecraft
 import immersivequests.model.Claim
+import immersivequests.model.ClaimMap
 import immersivequests.model.ClaimSetting
 import immersivequests.model.Base
 import immersivequests.model.Emblem
@@ -69,6 +70,17 @@ class TeamPayloadsTest {
 
         assertEquals(DirectoryPayload(teams), sentThrough(DirectoryPayload.CODEC, DirectoryPayload(teams)))
         assertEquals(emptyList<TeamInfo.Member>(), teams.first().invited)
+    }
+
+    @Test
+    fun `player receives the same claim map`() {
+        val overworld = ResourceLocation.withDefaultNamespace("overworld")
+        val sent = ClaimMapPayload(ClaimMap(Claim(overworld, -3, 7), listOf(
+            ClaimMap.Owner(UUID.randomUUID(), "Équipe Rouge", 0xFF8800, listOf(Claim(overworld, -4, 7), Claim(overworld, -3, 7))),
+            ClaimMap.Owner(UUID.randomUUID(), "Server", null, listOf(Claim(overworld, 0, 9))),
+        )))
+
+        assertEquals(sent, sentThrough(ClaimMapPayload.CODEC, sent))
     }
 
     @Test

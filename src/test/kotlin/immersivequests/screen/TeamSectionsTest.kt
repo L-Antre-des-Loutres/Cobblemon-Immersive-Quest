@@ -12,8 +12,8 @@ class TeamSectionsTest {
     }
 
     @Test
-    fun `the team page lists My team then Invitations`() {
-        assertEquals(listOf("My team", "Invitations"), TeamSections.sections.map { it.title.string })
+    fun `the team page lists its sections in order`() {
+        assertEquals(listOf("My team", "Invitations", "Claims", "Permissions"), TeamSections.sections.map { it.title.string })
     }
 
     @Test

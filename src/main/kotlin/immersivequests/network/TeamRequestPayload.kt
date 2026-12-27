@@ -10,7 +10,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 
 /**
  * Asks the server to do something about teams from the tablet. The server checks everything again, then sends a new [TeamPayload],
- * a [TeamRefusalPayload] saying why not, or an [InvitablePlayersPayload].
+ * a [TeamRefusalPayload] saying why not, or the list it asked for.
  */
 data class TeamRequestPayload(val action: Action, val argument: String = "") : CustomPacketPayload {
     /** What [argument] holds for each one. */
@@ -47,6 +47,8 @@ data class TeamRequestPayload(val action: Action, val argument: String = "") : C
         LIST_TEAMS,
         /** A [immersivequests.model.ClaimSetting.key] and `on` or `off`, like `doors on`. */
         CLAIM_SETTING,
+        /** Nothing: the chunks around the player. The server answers with a [ClaimMapPayload]. */
+        CLAIM_MAP,
     }
 
     override fun type() = TYPE

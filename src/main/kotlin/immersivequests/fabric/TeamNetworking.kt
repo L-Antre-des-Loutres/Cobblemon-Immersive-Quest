@@ -5,9 +5,11 @@ import immersivequests.ImmersiveQuests
 import immersivequests.command.ClaimCommands
 import immersivequests.command.TeamCommands
 import immersivequests.model.Claim
+import immersivequests.model.ClaimMap
 import immersivequests.model.ClaimSetting
 import immersivequests.model.TeamInfo
 import immersivequests.model.TeamInvitation
+import immersivequests.network.ClaimMapPayload
 import immersivequests.network.InvitablePlayersPayload
 import immersivequests.network.DirectoryPayload
 import immersivequests.network.TeamEmblemPayload
@@ -17,6 +19,7 @@ import immersivequests.network.TeamRequestPayload
 import immersivequests.network.TeamRequestPayload.Action
 import immersivequests.storage.Claims
 import immersivequests.storage.Teams
+import immersivequests.storage.Zones
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
@@ -36,6 +39,7 @@ object TeamNetworking {
         PayloadTypeRegistry.playS2C().register(TeamRefusalPayload.TYPE, TeamRefusalPayload.CODEC)
         PayloadTypeRegistry.playS2C().register(InvitablePlayersPayload.TYPE, InvitablePlayersPayload.CODEC)
         PayloadTypeRegistry.playS2C().register(DirectoryPayload.TYPE, DirectoryPayload.CODEC)
+        PayloadTypeRegistry.playS2C().register(ClaimMapPayload.TYPE, ClaimMapPayload.CODEC)
         PayloadTypeRegistry.playC2S().register(TeamRequestPayload.TYPE, TeamRequestPayload.CODEC)
         ServerPlayNetworking.registerGlobalReceiver(TeamRequestPayload.TYPE) { payload, context -> handle(context.player(), payload) }
         PayloadTypeRegistry.playC2S().register(TeamEmblemPayload.TYPE, TeamEmblemPayload.CODEC)
@@ -99,6 +103,13 @@ object TeamNetworking {
             Action.UNCLAIM -> {
                 val claim = if (argument.isBlank()) Claim.at(player.level(), player.blockPosition()) else parseClaim(argument)
                 if (claim == null) ImmersiveQuests.message("team.not_claimed") else ClaimCommands.unclaim(player, claim)
+            }
+            Action.CLAIM_MAP -> {
+                val claims = Claims.of(server)
+                val zones = Zones.of(server)
+                val here = Claim.at(player.level(), player.blockPosition())
+                send(player, ClaimMapPayload(ClaimMap.of(here) { chunk -> claims.owner(chunk)?.let { teams.byId(it) ?: zones.byId(it) } }))
+                null
             }
             Action.CLAIM_SETTING -> {
                 val (key, state) = argument.split(' ').let { it.first() to it.getOrNull(1) }

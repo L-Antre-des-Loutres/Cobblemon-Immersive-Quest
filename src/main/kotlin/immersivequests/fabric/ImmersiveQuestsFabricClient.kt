@@ -1,6 +1,7 @@
 package immersivequests.fabric
 
 import immersivequests.model.Claim
+import immersivequests.model.ClaimMap
 import immersivequests.model.ClaimSetting
 import immersivequests.model.Emblem
 import immersivequests.model.QuestLibrary
@@ -8,6 +9,7 @@ import immersivequests.model.Team
 import immersivequests.model.TeamInfo
 import immersivequests.model.TeamInvitation
 import immersivequests.network.AbandonQuestPayload
+import immersivequests.network.ClaimMapPayload
 import immersivequests.network.DirectoryPayload
 import immersivequests.network.InvitablePlayersPayload
 import immersivequests.network.QuestLibraryPayload
@@ -61,6 +63,10 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
 
     /** The answer to [requestDirectory]: every team of the server, in the order they were created. Empty until it comes. */
     var directory = emptyList<TeamInfo>()
+        private set
+
+    /** The answer to [requestClaimMap]: who claims the chunks around the player. Null until it comes. */
+    var claimMap: ClaimMap? = null
         private set
 
     /** Why the server refused the last team request, until the next request. For the team page, rebuilt when it comes. */
@@ -130,6 +136,9 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
     /** Leader only: frees one of [TeamInfo.claims], wherever it is. */
     fun unclaimChunk(claim: Claim) = request(Action.UNCLAIM, "${claim.dimension} ${claim.x} ${claim.z}")
 
+    /** The answer comes in [claimMap], and the screen is rebuilt. It is not sent again when a claim changes. Keeps [teamRefusal]: the page asks by itself. */
+    fun requestClaimMap() = ClientPlayNetworking.send(TeamRequestPayload(Action.CLAIM_MAP))
+
     /** Leader only: lets players outside the team do this in its claims, or no longer. The team's settings are in [TeamInfo.allowed]. */
     fun setClaimSetting(setting: ClaimSetting, allowed: Boolean) = request(Action.CLAIM_SETTING, "${setting.key} ${if (allowed) "on" else "off"}")
 
@@ -165,6 +174,10 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
             directory = payload.teams
             rebuildScreen(context.client())
         }
+        ClientPlayNetworking.registerGlobalReceiver(ClaimMapPayload.TYPE) { payload, context ->
+            claimMap = payload.map
+            rebuildScreen(context.client())
+        }
         ClientPlayNetworking.registerGlobalReceiver(TeamRefusalPayload.TYPE) { payload, context ->
             teamRefusal = payload.message
             rebuildScreen(context.client())
@@ -177,6 +190,7 @@ object ImmersiveQuestsFabricClient : ClientModInitializer {
             invitations = emptyList()
             invitablePlayers = emptyList()
             directory = emptyList()
+            claimMap = null
             teamRefusal = null
         }
 
